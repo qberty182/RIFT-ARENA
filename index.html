@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070b13">
+  <title>RIFT ARENA – Deathmatch</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23070b13'/%3E%3Cpath d='M14 46V18h6l16 18V18h6v28h-6L20 28v18z' fill='%23ff7a2a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-label="Rift Arena spelplan"></canvas>
+    <div id="fx-vignette"></div>
+    <div id="hurt-vignette"></div>
+
+    <div id="zoom-overlay">
+      <div class="scope-ring"></div>
+      <div class="scope-line scope-h"></div>
+      <div class="scope-line scope-v"></div>
+      <div class="scope-dot"></div>
+      <div class="scope-readout">RAILGUN // OPTIK 2.6x</div>
+    </div>
+
+    <!-- ===================================================== HUD -->
+    <div id="hud" class="hidden">
+      <div id="hud-top">
+        <div class="hud-chip" id="hud-mode">
+          <span class="chip-dot"></span> DEATHMATCH
+          <span class="chip-sub">FRAG-GRÄNS <b id="hud-fraglimit">20</b></span>
+        </div>
+        <div id="hud-timer-wrap">
+          <div id="hud-timer">10:00</div>
+          <div class="hud-timer-label">ÅTERSTÅENDE TID</div>
+        </div>
+        <div id="hud-miniboard" aria-label="Ställning"></div>
+      </div>
+
+      <div id="crosshair">
+        <i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i>
+        <i class="ch-dot"></i>
+      </div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="damage-indicator"><div class="dmg-arrow"></div></div>
+
+      <div id="killfeed"></div>
+      <div id="pickup-feed"></div>
+
+      <div id="center-announce">
+        <div id="announce-main"></div>
+        <div id="announce-sub"></div>
+      </div>
+
+      <div id="spawn-shield"><span class="shield-ico">◈</span> SKYDD <b id="spawn-shield-time">1.6</b>s</div>
+      <div id="low-ammo"></div>
+
+      <div id="hud-health" class="hud-panel">
+        <div class="stat-block health">
+          <div class="stat-head">
+            <svg viewBox="0 0 24 24" class="stat-icon"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>
+            <span class="stat-label">HÄLSA</span>
+          </div>
+          <div class="stat-value" id="health-value">100</div>
+          <div class="stat-bar"><i id="health-bar"></i></div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-block armor">
+          <div class="stat-head">
+            <svg viewBox="0 0 24 24" class="stat-icon"><path d="M12 2l8 3v6c0 5.2-3.4 8.9-8 11-4.6-2.1-8-5.8-8-11V5z"/></svg>
+            <span class="stat-label">RUSTNING</span>
+          </div>
+          <div class="stat-value" id="armor-value">0</div>
+          <div class="stat-bar"><i id="armor-bar"></i></div>
+        </div>
+      </div>
+
+      <div id="hud-weapon" class="hud-panel">
+        <div class="weapon-meta">
+          <span id="weapon-slot-label">VAPEN 01</span>
+          <span id="weapon-kind">AUTOMATVAPEN</span>
+        </div>
+        <div class="weapon-main">
+          <div id="weapon-name">MASKINGEVÄR</div>
+          <div id="ammo-display"><span id="ammo-count">∞</span><span id="ammo-type">OÄNDLIGT</span></div>
+        </div>
+        <div id="weapon-slots">
+          <div class="wslot" data-weapon="mg"><span class="wkey">1</span><span class="wname">MG</span><span class="wammo">∞</span></div>
+          <div class="wslot" data-weapon="shotgun"><span class="wkey">2</span><span class="wname">SG</span><span class="wammo">0</span></div>
+          <div class="wslot" data-weapon="rocket"><span class="wkey">3</span><span class="wname">RL</span><span class="wammo">0</span></div>
+          <div class="wslot" data-weapon="rail"><span class="wkey">4</span><span class="wname">RG</span><span class="wammo">0</span></div>
+          <div class="wslot" data-weapon="plasma"><span class="wkey">5</span><span class="wname">PG</span><span class="wammo">0</span></div>
+          <div class="wslot" data-weapon="lightning"><span class="wkey">6</span><span class="wname">LG</span><span class="wammo">0</span></div>
+        </div>
+      </div>
+
+      <div id="hud-hint">
+        <span><kbd>WASD</kbd> rör dig</span><span><kbd>MELLANSLAG</kbd> hoppa</span><span><kbd>1–6</kbd> vapen</span><span><kbd>TAB</kbd> resultat</span><span><kbd>ESC</kbd> paus</span>
+      </div>
+
+      <div id="fps-counter" class="hidden">60 FPS</div>
+
+      <!-- scoreboard -->
+      <div id="scoreboard" class="hud-overlay hidden">
+        <div class="score-panel">
+          <div class="score-head">
+            <div>
+              <div class="eyebrow">// LIVE STÄLLNING</div>
+              <h2>RESULTAT</h2>
+            </div>
+            <div class="score-meta">
+              <div><span>LÄGE</span><b>DEATHMATCH</b></div>
+              <div><span>FRAG-GRÄNS</span><b id="score-fraglimit">20</b></div>
+              <div><span>TID KVAR</span><b id="score-time">10:00</b></div>
+            </div>
+          </div>
+          <div class="score-table">
+            <div class="score-row score-header">
+              <span class="col-rank">#</span><span class="col-name">SPELARE</span><span class="col-frags">FRAGS</span><span class="col-deaths">DÖDSFALL</span><span class="col-kd">K/D</span>
+            </div>
+            <div id="score-body"></div>
+          </div>
+          <div class="score-foot">SLÄPP <kbd>TAB</kbd> FÖR ATT STÄNGA</div>
+        </div>
+      </div>
+
+      <!-- death overlay -->
+      <div id="death-overlay" class="hud-overlay hidden">
+        <div class="death-card">
+          <div class="eyebrow">// SIGNAL FÖRLORAD</div>
+          <div id="death-title">ELIMINERAD</div>
+          <div id="death-by">AV <b>VEX</b> MED <span>RAILGUN</span></div>
+          <div class="respawn-wrap">
+            <div class="respawn-label">ÅTERUPPSTÅR OM <b id="respawn-count">2.2</b>s</div>
+            <div class="respawn-bar"><i id="respawn-fill"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================== MAIN MENU -->
+    <div id="menu" class="overlay-screen">
+      <div class="menu-shade"></div>
+      <div class="menu-wrap">
+        <header class="menu-head">
+          <div class="eyebrow"><span class="eyebrow-line"></span> SECTOR 09 // FREE FOR ALL</div>
+          <h1 class="logo"><span class="logo-rift">RIFT</span><span class="logo-arena">ARENA</span></h1>
+          <p class="tagline">SNABBT. RÅTT. OFÖRLÅTLIGT.</p>
+          <p class="menu-blurb">Klassisk arena-dödsmatch i tre dimensioner. Sex vapen, jump pads, rocket jumps och sju gladiatorer som bara vill se dig falla.</p>
+        </header>
+
+        <div class="menu-grid">
+          <nav class="menu-actions">
+            <button id="btn-play" class="btn btn-primary"><span>SPELA NU</span><i>→</i></button>
+            <button id="btn-howto" class="btn btn-ghost"><span>HUR MAN SPELAR</span><i>?</i></button>
+            <button id="btn-settings" class="btn btn-ghost"><span>INSTÄLLNINGAR</span><i>⚙</i></button>
+            <div class="menu-status"><span class="status-dot"></span> REDO FÖR STRID · NEDSLAGNINGSLÄGE</div>
+          </nav>
+
+          <section class="match-setup">
+            <div class="setup-title"><span>MATCHUPPRÄTTNING</span><i></i></div>
+            <div class="setup-row">
+              <div class="setup-label">SVÅRIGHETSGRAD</div>
+              <div class="segmented" id="seg-difficulty" data-setting="difficulty">
+                <button data-value="easy">LÄTT</button>
+                <button data-value="normal" class="active">NORMAL</button>
+                <button data-value="hard">SVÅR</button>
+                <button data-value="nightmare">MARDÖM</button>
+              </div>
+            </div>
+            <div class="setup-row">
+              <div class="setup-label">ANTAL BOTAR</div>
+              <div class="segmented" id="seg-bots" data-setting="bots">
+                <button data-value="3">3</button>
+                <button data-value="4">4</button>
+                <button data-value="5" class="active">5</button>
+                <button data-value="6">6</button>
+                <button data-value="7">7</button>
+              </div>
+            </div>
+            <div class="setup-row">
+              <div class="setup-label">FRAG-GRÄNS</div>
+              <div class="segmented" id="seg-fraglimit" data-setting="fragLimit">
+                <button data-value="15">15</button>
+                <button data-value="20" class="active">20</button>
+                <button data-value="30">30</button>
+              </div>
+            </div>
+            <div class="setup-foot">MATCHTID <b>10:00</b> · FÖRST TILL FRAG-GRÄNSEN VINNER</div>
+          </section>
+        </div>
+
+        <footer class="menu-foot">
+          <div class="foot-controls">
+            <span><kbd>W A S D</kbd> RÖR DIG</span>
+            <span><kbd>MELLANSLAG</kbd> HOPPA</span>
+            <span><kbd>VÄNSTER MUS</kbd> SKJUT</span>
+            <span><kbd>HÖGER MUS</kbd> SIKTE</span>
+            <span><kbd>1–6 / HJUL</kbd> VAPEN</span>
+          </div>
+          <div class="foot-note">Kräver tangentbord &amp; mus · Fungerar direkt i webbläsaren</div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ===================================================== PAUSE -->
+    <div id="pause" class="overlay-screen hidden">
+      <div class="pause-card">
+        <div class="eyebrow">// STRIDEN VILAR</div>
+        <h2 class="screen-title">PAUS</h2>
+        <div class="pause-stats" id="pause-stats"></div>
+        <div class="pause-actions">
+          <button id="btn-resume" class="btn btn-primary"><span>FORTSÄTT</span><i>→</i></button>
+          <button id="btn-pause-settings" class="btn btn-ghost"><span>INSTÄLLNINGAR</span><i>⚙</i></button>
+          <button id="btn-restart" class="btn btn-ghost"><span>STARTA OM MATCHEN</span><i>↻</i></button>
+          <button id="btn-pause-menu" class="btn btn-ghost danger"><span>HUVUDMENY</span><i>×</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================== END SCREEN -->
+    <div id="end" class="overlay-screen hidden">
+      <div class="end-card" id="end-card">
+        <div class="eyebrow" id="end-eyebrow">// MATCHEN ÄR SLUT</div>
+        <h2 class="screen-title" id="end-title">DU VANN!</h2>
+        <p class="end-sub" id="end-sub"></p>
+        <div class="score-table end-table">
+          <div class="score-row score-header">
+            <span class="col-rank">#</span><span class="col-name">SPELARE</span><span class="col-frags">FRAGS</span><span class="col-deaths">DÖDSFALL</span><span class="col-kd">K/D</span>
+          </div>
+          <div id="end-body"></div>
+        </div>
+        <div class="end-actions">
+          <button id="btn-again" class="btn btn-primary"><span>SPELA IGEN</span><i>↻</i></button>
+          <button id="btn-end-menu" class="btn btn-ghost"><span>HUVUDMENY</span><i>→</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================== SETTINGS MODAL -->
+    <div id="settings-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">// SYSTEM</div>
+            <h2>INSTÄLLNINGAR</h2>
+          </div>
+          <button class="modal-close" data-close="settings-modal">×</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>MUSKÄNSLIGHET</span><small>Hur snabbt kameran följer musen</small></div>
+          <div class="setting-control"><input type="range" id="set-sensitivity" min="0.3" max="2.5" step="0.05"><output id="out-sensitivity">1.00</output></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>SYNFÄLT</span><small>Horisontellt synfält i grader</small></div>
+          <div class="setting-control"><input type="range" id="set-fov" min="85" max="120" step="1"><output id="out-fov">100°</output></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>VOLYM</span><small>Musik, effekter och explosioner</small></div>
+          <div class="setting-control"><input type="range" id="set-volume" min="0" max="100" step="1"><output id="out-volume">70%</output></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>GRAFIK</span><small>Hög kvalitet ger skuggor och skarpare bild</small></div>
+          <div class="setting-control"><div class="segmented" id="seg-quality" data-setting="quality">
+            <button data-value="high">HÖG</button><button data-value="performance">PRESTANDA</button>
+          </div></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label"><span>FPS-RÄKNARE</span><small>Visa bildfrekvens i hörnet</small></div>
+          <div class="setting-control"><div class="segmented" id="seg-fps" data-setting="showFps">
+            <button data-value="true">PÅ</button><button data-value="false">AV</button>
+          </div></div>
+        </div>
+        <div class="modal-foot">
+          <span>Inställningar sparas automatiskt i webbläsaren.</span>
+          <button class="btn btn-primary btn-small" data-close="settings-modal"><span>KLAR</span><i>✓</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================== HOW TO PLAY MODAL -->
+    <div id="howto-modal" class="modal hidden">
+      <div class="modal-card howto-card">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">// FÄLTGUIDE</div>
+            <h2>HUR MAN SPELAR</h2>
+          </div>
+          <button class="modal-close" data-close="howto-modal">×</button>
+        </div>
+        <div class="howto-grid">
+          <div class="howto-col">
+            <h3>KONTROLLER</h3>
+            <div class="keyrow"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Rör dig – straffa i sidled för att behålla farten</span></div>
+            <div class="keyrow"><kbd>MELLANSLAG</kbd><span>Hoppa. Håll ned för att hoppa igen direkt vid landning</span></div>
+            <div class="keyrow"><kbd>VÄNSTER MUS</kbd><span>Skjut</span></div>
+            <div class="keyrow"><kbd>HÖGER MUS</kbd><span>Sikte med Railgun (zoom)</span></div>
+            <div class="keyrow"><kbd>1</kbd>–<kbd>6</kbd><kbd>HJUL</kbd><span>Byt vapen</span></div>
+            <div class="keyrow"><kbd>Q</kbd><span>Byt till föregående vapen</span></div>
+            <div class="keyrow"><kbd>TAB</kbd><span>Håll inne för resultattavla</span></div>
+            <div class="keyrow"><kbd>ESC</kbd><span>Pausa matchen</span></div>
+          </div>
+          <div class="howto-col">
+            <h3>ÖVERLEVNADSTIPS</h3>
+            <ul class="tips">
+              <li><b>Rocket jump:</b> Sikta rakt ned och skjut med raketgeväret mitt i ett hopp – explosionen slungar dig uppåt, men skadar dig.</li>
+              <li><b>Jump pads:</b> De glödande plattorna skickar dig upp till övervåningen – där väntar tunga vapen och ammunition.</li>
+              <li><b>Rustning</b> absorberar 65 % av skadan. Kombinera Mega Health på mittplattformen med tung rustning i hörnen.</li>
+              <li><b>Railgun</b> genomborrar flera fiender och gör mest skada per skott. Höger mus ger ett precist sikte.</li>
+              <li><b>Blixtgevräret</b> är dödligt under 17 meter men använder samma celler som plasmageväret.</li>
+              <li>Plockföremål återuppstår efter en stund. Håll koll på ljuspelarna – och på ljudet av en laddad raket.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <span>Alla vapen och allt ljud genereras direkt i webbläsaren.</span>
+          <button class="btn btn-primary btn-small" data-close="howto-modal"><span>UPPFATTAT</span><i>✓</i></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="load-mark">RIFT<span>ARENA</span></div>
+      <div class="load-bar"><i></i></div>
+      <div class="load-text">LADDAR ARENAN…</div>
+    </div>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/visuals.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

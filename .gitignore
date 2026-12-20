@@ -1,0 +1,11 @@
+# OS / editor-junk
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+.vscode/
+.idea/
+
+# Beroenden och byggfiler (spelet kräver inga, men utifall)
+node_modules/
+dist/
