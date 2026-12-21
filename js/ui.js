@@ -259,10 +259,21 @@
         el['low-ammo'].classList.toggle('on', lowAmmo);
         el['low-ammo'].textContent = lowAmmo ? 'SLUT PÅ AMMUNITION – BYT VAPEN' : '';
       }
-      // hurt vignette
-      if (d.hurt > 0.01) el['hurt-vignette'].style.opacity = Math.min(0.95, d.hurt).toFixed(2);
+      // hurt vignette + low-health pulse
+      const crit = d.alive && d.health > 0 && d.health <= 30;
+      const pulse = crit ? 0.13 + 0.1 * (0.5 + 0.5 * Math.sin((d.time || 0) * (d.health <= 15 ? 8.2 : 5.6))) : 0;
+      const op = Math.max(Math.min(0.95, d.hurt), pulse);
+      if (op > 0.01) el['hurt-vignette'].style.opacity = op.toFixed(2);
       else if (c.hurtOn) el['hurt-vignette'].style.opacity = '0';
-      c.hurtOn = d.hurt > 0.01;
+      c.hurtOn = op > 0.01;
+    }
+
+    clearFeeds() {
+      this.el.killfeed.innerHTML = '';
+      this.el['pickup-feed'].innerHTML = '';
+      this.el.hitmarker.className = '';
+      this.el['damage-indicator'].className = '';
+      this.clearAnnounce();
     }
 
     setHealthDamageFlash() {}

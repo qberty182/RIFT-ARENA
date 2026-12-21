@@ -2,7 +2,7 @@
 
 Ett snabbt, svenskt arena-dödsmatchskott i webbläsaren – byggt med Three.js och ren HTML, CSS och JavaScript. Inga verktyg, ingen server och inga externa beroenden krävs: öppna bara `index.html` och spela.
 
-Sex distinkta vapen, jump pads, rocket jumps, fem till sju botar med navigationsnät och A*-vägval, plockföremål som återuppstår, resultattavla, inställningar och allt ljud och all grafik genereras direkt i webbläsaren.
+Sex distinkta vapen, jump pads, rocket jumps, fem till sju botar med navigationsnät och A*-vägval, plockföremål som återuppstår, resultattavla och inställningar. All grafik genereras procedurellt direkt i webbläsaren och kostnadsfria, realistiska CC0-ljudinspelningar (OpenGameArt och Kenney) driver vapen, explosioner, pickups och UI.
 
 ---
 
@@ -48,7 +48,7 @@ Pausmenyn nås också automatiskt om muslåset försvinner eller fliken tappar f
 | --- | --- | --- | --- | --- | --- |
 | 1 | **Maskingevär** | Hitscan | 8 / skott | ∞ | Utgångsvapen, alltid tillgängligt. |
 | 2 | **Hagelbössa** | Hitscan | 7 × 11 hagel | Hagel (max 50) | Förödande på nära håll. |
-| 3 | **Raketgevär** | Projektil | 100 direkt + 90 i splash | Raketer (max 30) | Rakt nedåt = rocket jump. Gör 55 % självskada. |
+| 3 | **Raketgevär** | Projektil | 100 direkt (+45 splash vid fullträff) + 90 i splash | Raketer (max 30) | Rakt nedåt = rocket jump. Gör 45 % självskada. |
 | 4 | **Railgun** | Hitscan | 86 | Slugs (max 30) | Genomborrar upp till 4 mål. Höger mus ger sikte. |
 | 5 | **Plasmagevär** | Projektil | 14 / boltd | Celler (max 180) | Snabb eldtakt, högt tryck. |
 | 6 | **Blixtgevär** | Ljusbåge | 9 per tick | Celler (max 180) | Dödligt inom 17,5 m, delar ammunition med plasmageväret. |
@@ -88,6 +88,7 @@ Hoppa, sikta rakt ned (eller snett nedåt) med raketgeväret och skjut. Explosio
 - **Start:** 3 sekunders nedräkning, sedan ”STRID!”.
 - **Återuppståndelse:** du 2,2 s efter död, botarna 2,0–2,6 s.
 - **Svårighetsgrader:** Lätt, Normal, Svår, Mardröm – styr botarnas reaktionstid, träffsäkerhet, rörelse och vapenval.
+- **Liv:** Under 30 hälsa hörs hjärtslag och skärmkanten pulserar rött; under 15 hälsa går pulsen snabbare. Hälsobaren pulserar redan under 30.
 - **Botar:** Vex, Rook, Nyx, Havoc, Kilo, Mako och Zed. De har egna färger, personligheter och spelstilar, plockar vapen, använder jump pads, söker mål och tävlar om samma föremål som du.
 - **Slut:** När frag-gränsen eller tiden nås visas resultatskärmen med placering, frags, dödsfall, K/D och speltid. Därifrån kan du spela igen eller gå till huvudmenyn.
 
@@ -116,7 +117,9 @@ css/style.css         All styling och animationer
 fonts/                Rajdhani (500/600/700) och Share Tech Mono (woff2)
 vendor/three.min.js   Three.js r159 (UMD)
 js/config.js          Fysik, vapen, ammunition, föremål, botprofiler, inställningar
-js/audio.js           Syntetiserad Web Audio-motor (vapen, explosioner, UI, musikaliska sting)
+js/sfx-data.js        Inbäddade CC0-ljudinspelningar (base64-Ogg) från OpenGameArt och Kenney
+js/audio.js           Web Audio-motor: ljudprover med rumsreverb, syntetisk reserv och musikaliska sting
+sounds/               Originalen (44 .ogg-filer) + CREDITS.md med CC0-licenserna
 js/visuals.js         Procedurella texturer, vapenmodeller, botmodeller, plockföremål
 js/world.js           Arenans geometri, kollisioner, fysik, jump pads, plock, fågel-/himladekor
 js/nav.js             Navigationsnät och A*-vägval för botarna
@@ -127,8 +130,8 @@ js/main.js            Uppstart: väntar in typsnitt, skapar spelet och startar r
 ```
 
 - **Grafik:** Three.js med ACES-tonemappning, sRGB, PCF-mjuka skuggor (hög kvalitet), dimma, partikel- och ljuseffekter. Samtliga texturer, modeller, himmel, planet, holo-ringar och skyltar ritas procedurellt med Canvas och geometri.
-- **Ljud:** Allt ljud syntetiseras med Web Audio (oscillatorer, brus, filter, kompressor) – inga ljudfiler.
-- **Fysik:** Egen rörelsekod med stegupptagning (0,56 m), kollisioner mot axis-aligned boxar, luftkontroll, rocket-jump-impulser och jump pads med bana. Ingen fallskada.
+- **Ljud:** Vapen, explosioner, träffar, fotsteg, pickups, fram- och återuppståndelse samt UI använder 44 gratis CC0-ljud från OpenGameArt och Kenney: riktiga gevärsskott (The Free Firearm Sound Library), kanonskott och explosioner (Battle at Sea m.fl.), metalliska fotsteg, omladdnings- och mekanikljud, metallträffar, elgnistor samt mänskliga stön och skrik. De tre energivapnen behåller en sci-fi-karaktär genom extra Kenney-lager ovanpå inspelningarna: plasmageväret blandar riktig zap med laserSmall, railgunen lägger laserLarge över gevärsskottet och blixtgeväret blandar gnistor med digitala zap- och forceField-ljud. Övriga vapen och världsljud är renodlat realistiska inspelningar; flera av dem lagras och blandas lager på lager (t.ex. raket=kannon+raketmotor+start, explosion=kanonträff+mekanisk explosion+fjärrskräll). Proven ligger både som filer i `sounds/` och inbäddade i `js/sfx-data.js`, så de fungerar via `file://` utan nätverk. Web Audio spelar upp dem med RMS-normalisering, peak-tak, panorering, distansdämpning, tonhöjdsvariation och en lätt procedurisk rumsreverb för världsljud; om ett prov inte kan avkodas finns den tidigare syntesen kvar som reserv, och hjärtslag, nedräkning och musikaliska sting är fortfarande syntetiserade. Licenser och källor finns i `sounds/CREDITS.md` (CC0 1.0, ingen attribuering krävs).
+- **Fysik:** Egen rörelsekod med stegupptagning (0,56 m), mjuk kameraövergång vid trappsteg, kollisioner mot axis-aligned boxar, luftkontroll, rocket-jump-impulser och jump pads med bana. Ingen fallskada.
 - **Botarna:** Väger samman avstånd, synfält, vapenmatchning och målval, följer A*-vägar över arenans 325 noder (mark, plattform, trappor, gångbanor och jump pads), duckar i strid, förutser målrörelse och använder sina vapens olika egenskaper.
 - **Felsökning:** Spelet exponerar `window.RIFT` i konsolen (t.ex. `RIFT.state`, `RIFT.player`, `RIFT.bots`).
 

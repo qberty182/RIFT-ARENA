@@ -345,7 +345,7 @@
           this.goalTimer = 0; this.repathTimer = 0; this.path = []; this.goalHold = 0;
           this.strafeDir *= -1;
         }
-        this.lastPos.set(this.pos.x, this.pos.z, this.pos.z);
+        this.lastPos.set(this.pos.x, this.pos.y, this.pos.z);
       }
 
       // ---------------------------------------------------------- animation & visuals

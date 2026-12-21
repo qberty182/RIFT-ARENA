@@ -39,7 +39,7 @@
     stepHeight: 0.56,
     runSpeed: 10.2,
     groundAccel: 11.5,
-    airAccel: 2.9,
+    airAccel: 3.4,
     friction: 6.4,
     jumpSpeed: 8.5,
     maxSpeed: 15.5,
@@ -71,9 +71,9 @@
     },
     rocket: {
       id: 'rocket', slot: 3, name: 'Raketgevär', short: 'RL', kind: 'projectile',
-      damage: 100, splash: 90, splashMin: 22, radius: 4.7, speed: 34, interval: 0.8,
+      damage: 100, directSplash: 0.5, splash: 90, splashMin: 22, radius: 4.7, speed: 34, interval: 0.8,
       projectileRadius: 0.16, ammo: 'rockets', color: 0xff5c2e, kick: 0.07, shake: 0.25,
-      selfScale: 0.55, desc: 'Direktträff + splashexplosion. Rakt nedåt = rocket jump.',
+      selfScale: 0.45, desc: 'Direktträff + splashexplosion. Rakt nedåt = rocket jump.',
     },
     rail: {
       id: 'rail', slot: 4, name: 'Railgun', short: 'RG', kind: 'hitscan',

@@ -196,6 +196,8 @@ kbd {
 .stat-block.health .stat-icon { fill: var(--orange); filter: drop-shadow(0 0 4px rgba(255, 122, 42, 0.6)); }
 .stat-block.health .stat-bar i { background: linear-gradient(90deg, var(--orange-deep), var(--orange), var(--orange-hot)); }
 .stat-block.health.low .stat-value { color: var(--red); text-shadow: 0 0 16px rgba(255, 74, 61, 0.6); animation: pulse 0.6s infinite; }
+.stat-block.health.low .stat-icon { animation: pulse 0.6s infinite; }
+.stat-block.health.low .stat-bar { box-shadow: 0 0 12px rgba(255, 74, 61, 0.45); }
 .stat-block.health.low .stat-bar i { background: var(--red); }
 .stat-block.health.mega .stat-value { color: #7cf5ff; text-shadow: 0 0 16px rgba(80, 230, 255, 0.6); }
 .stat-block.health.mega .stat-bar i { background: linear-gradient(90deg, #0aa6c4, #57eaff, #c4fbff); }

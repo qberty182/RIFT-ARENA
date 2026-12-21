@@ -300,6 +300,7 @@
       this.recoilPitch = 0;
       this.shake = 0;
       this.landDip = 0;
+      this.stepOffset = 0;
       this.bobT = 0;
       this.bobAmt = 0;
       this.swayX = 0; this.swayY = 0;
@@ -449,7 +450,7 @@
         currentWeapon: 'mg', lastWeapon: 'mg',
         fireCooldown: 0, switchTimer: 0, switchDur: 0.001, switchLower: 0, switchSwapped: true,
         spawnProtect: 0, padLock: 0, padCooldown: 0, respawnTimer: 0, deathT: 0, deathRoll: 0,
-        hurt: 0, emptyCd: 0, stepTimer: 0, jumpBuf: 0, lastAttacker: null, lastHurtTime: -99,
+        hurt: 0, emptyCd: 0, stepTimer: 0, jumpBuf: 0, heartbeat: 0, lastAttacker: null, lastHurtTime: -99,
         shotsThisLife: 0,
       };
       this.player = p;
@@ -588,6 +589,7 @@
       this.ui.showScoreboard(false);
       this.ui.showDeath(false, null);
       this.ui.setZoom(false);
+      this.ui.clearFeeds();
       this.ui.showMenu();
       this.viewRoot.visible = false;
       for (const b of this.bots) { b.alive = false; b.model.visible = false; }
@@ -617,6 +619,7 @@
       this.ui.showDeath(false, null);
       this.ui.showScoreboard(false);
       this.ui.setHud(true);
+      this.ui.clearFeeds();
       this._clearTransient();
       this.arena.resetItems();
 
@@ -661,7 +664,7 @@
         this._spawnEntity(e, sp, true);
       }
       this.player.spawnProtect = 0.001;
-      this.recoilPitch = 0; this.shake = 0; this.landDip = 0; this.viewKick = 0; this.swayX = 0; this.swayY = 0;
+      this.recoilPitch = 0; this.shake = 0; this.landDip = 0; this.stepOffset = 0; this.viewKick = 0; this.swayX = 0; this.swayY = 0;
       this.bobT = 0; this.time = 0;
       this.ui.clearAnnounce();
       this.ui.announce('3', 'GÖR DIG REDO', 'count', 0.8);
@@ -720,6 +723,7 @@
       this.ui.setZoom(false);
       this.ui.showScoreboard(false);
       this.ui.showDeath(false, null);
+      this.ui.clearAnnounce();
       const rows = this.getRanking();
       const rank = rows.findIndex((r) => r.id === 0) + 1;
       const win = rank === 1;
@@ -773,7 +777,7 @@
         p.fireCooldown = 0.25; p.switchTimer = 0; p.switchLower = 0; p.switchSwapped = true;
         p.spawnProtect = initial ? 0.001 : P.spawnProtection;
         p.padLock = 0; p.padCooldown = 0; p.respawnTimer = 0; p.deathT = 0; p.hurt = 0;
-        p.emptyCd = 0; p.jumpBuf = 0; p.stepTimer = 0; p.lastAttacker = null;
+        p.emptyCd = 0; p.jumpBuf = 0; p.stepTimer = 0; p.heartbeat = 0; p.lastAttacker = null;
         p.killsThisLife = 0;
         this.playerKillsThisLife = 0;
         this.zoom = false; this.ui.setZoom(false);
@@ -783,7 +787,7 @@
         if (!initial) {
           this.audio.play('respawn', { vol: 0.85 });
           this._spawnBurst(p.pos, 0x36e2ff, 0.7);
-          this.landDip = 0;
+          this.landDip = 0; this.stepOffset = 0;
           this.recoilPitch = 0; this.shake = 0;
         }
       } else {
@@ -959,6 +963,15 @@
       }
       if (p.health > 100) p.health = Math.max(100, p.health - dt * 1.0);
       const active = !this.freeze;
+      if (active) {
+        p.heartbeat = Math.max(0, p.heartbeat - dt);
+        if (p.health <= 30 && p.health > 0) {
+          if (p.heartbeat <= 0) {
+            p.heartbeat = p.health <= 15 ? 0.6 : 0.86;
+            this.audio.play('heartbeat', { vol: U.clamp(0.35 + (30 - p.health) / 42, 0.35, 0.92) });
+          }
+        } else if (p.heartbeat > 0.25) p.heartbeat = 0.25;
+      }
       let fwd = 0, strafe = 0;
       if (active) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
@@ -984,7 +997,7 @@
           }
         } else if (wl > 0) {
           const cur = p.vel.x * wishX + p.vel.z * wishZ;
-          const add = Math.min(P.airAccel * 1.35 * dt, Math.max(0, P.runSpeed - cur));
+          const add = Math.min(P.airAccel * P.airWishCap * dt, Math.max(0, P.runSpeed - cur));
           p.vel.x += wishX * add;
           p.vel.z += wishZ * add;
         }
@@ -996,6 +1009,7 @@
         }
       }
       const wasGrounded = p.onGround;
+      const pyBefore = p.pos.y;
       const res = this.arena.moveBody(p.pos, p.vel, dt, p.radius, p.height, P.stepHeight, wasGrounded);
       p.onGround = res.onGround;
       if (res.landed) {
@@ -1007,13 +1021,20 @@
         if (p.padLock > 0) p.padLock = Math.min(p.padLock, 0.03);
       }
       if (padLocked && p.onGround && p.vel.y <= 0 && !res.landed) p.padLock = Math.min(p.padLock, 0.02);
+      // Smooth out stair/traversal snaps by letting the camera ease into the new height.
+      if (wasGrounded && p.onGround && p.padLock <= 0) {
+        const dy = p.pos.y - pyBefore;
+        if (Math.abs(dy) > 0.015 && Math.abs(dy) <= P.stepHeight + 0.08) {
+          this.stepOffset = U.clamp(this.stepOffset - dy, -0.55, 0.55);
+        }
+      }
       // footsteps
       const hsp = Math.hypot(p.vel.x, p.vel.z);
       if (p.onGround && hsp > 3.2 && !padLocked) {
         p.stepTimer -= dt * (hsp / P.runSpeed);
         if (p.stepTimer <= 0) {
           p.stepTimer = 0.36;
-          this.audio.play('step', { vol: 0.3, rate: 0.9 + Math.random() * 0.22 });
+          this.audio.play('step', { vol: 0.42, rate: 0.9 + Math.random() * 0.22 });
         }
       } else if (p.stepTimer > 0.12) p.stepTimer = 0.12;
 
@@ -1040,6 +1061,7 @@
       this.swayY = U.damp(this.swayY, 0, 9, dt);
       this.recoilPitch = U.damp(this.recoilPitch, 0, 9.5, dt);
       this.landDip = U.damp(this.landDip, 0, 8.5, dt);
+      this.stepOffset = U.damp(this.stepOffset, 0, 12.5, dt);
       this.viewKick = U.damp(this.viewKick, 0, 13, dt);
       if (!p.alive) {
         const k = Math.min(1, 1 - Math.exp(-4.2 * Math.max(0, p.deathT)));
@@ -1056,7 +1078,7 @@
         const shP = sh2 * (Math.sin(t * 53.1) + Math.sin(t * 37.7) * 0.6) * 0.022;
         const shY = sh2 * (Math.sin(t * 47.3 + 1.7) + Math.sin(t * 31.9) * 0.6) * 0.024;
         const shR = sh2 * Math.sin(t * 41.7 + 0.6) * 0.028;
-        cam.position.set(p.pos.x + bobX * 0.45, p.pos.y + P.eyeHeight + bobY - this.landDip, p.pos.z);
+        cam.position.set(p.pos.x + bobX * 0.45, p.pos.y + P.eyeHeight + bobY - this.landDip + this.stepOffset, p.pos.z);
         const roll = U.clamp(-(p.strafeInput || 0) * 0.014, -0.02, 0.02) + shR;
         cam.rotation.set(p.pitch + this.recoilPitch + shP, p.yaw + shY, roll);
         const zoomHide = this.zoom;
@@ -1166,7 +1188,7 @@
         health: p.health, armor: p.armor, alive: p.alive,
         weapon: def, weaponKind: WEAPON_KIND_LABEL[def.id], ammo: def.ammo ? p.ammo[def.ammo] : Infinity,
         ammoInfinite: !def.ammo, slots, timeStr: RA.formatTime(this.matchTime), timeLeft: this.matchTime,
-        spawnProtect: p.spawnProtect, hurt: p.hurt,
+        spawnProtect: p.spawnProtect, hurt: p.hurt, time: this.time,
       });
       this._miniboardT -= dt;
       if (this._miniboardT <= 0) {
@@ -1346,7 +1368,6 @@
       const dmgScale = o.damageScale === undefined ? 1 : o.damageScale;
       const extraErr = o.error || 0;
       if (def.kind === 'beam') {
-        this._playWeaponSound(ent, id, 0.62);
         this.weaponBeamTick(ent, id, origin, dir, { error: 0, damageScale: 1 });
         return true;
       }
@@ -1400,6 +1421,7 @@
 
     weaponBeamTick(ent, id, origin, dir, opts) {
       const def = RA.WEAPONS[id], o = opts || {};
+      this._playWeaponSound(ent, id, 0.62);
       const err = o.error || 0;
       const d = err > 0 ? this._spreadDir(dir, err) : dir.clone();
       const tr = this.traceShot(ent, origin, d, def.range, 1);
@@ -1484,6 +1506,13 @@
 
     _impactFX(point, dir, color, entityHit) {
       this.flashes.spawn(point, entityHit ? 0xffffff : color, 0.24, entityHit ? 0.95 : 0.7, 0.12, 0.85);
+      if (!entityHit) {
+        const now = performance.now();
+        if (now - (this._lastWallSfxTime || 0) > 38) {
+          this._lastWallSfxTime = now;
+          this.sfxAt('wallHit', point, 0.32, 0.9 + Math.random() * 0.25);
+        }
+      }
       const n = entityHit ? 5 : 7;
       for (let i = 0; i < n; i++) {
         const s = 1.2 + Math.random() * 3.4;
@@ -1748,7 +1777,7 @@
         const self = e === owner;
         if (e !== directEnt && dist > radius) continue;
         let dmg, fall;
-        if (e === directEnt) { dmg = def.damage; fall = 1; }
+        if (e === directEnt) { dmg = def.damage + def.splash * (def.directSplash || 0); fall = 1; }
         else {
           fall = U.clamp(1 - dist / radius, 0, 1);
           dmg = def.splashMin + (def.splash - def.splashMin) * fall;
