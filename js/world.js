@@ -49,6 +49,23 @@
         RA.buildNavigation(this);
         this.buildDust();
       }
+      // Bake immutable scenery after every builder and the navigation graph is done. Animated
+      // props, pickups, jump-pad rings, signs and the sky are listed in `keep` and stay live.
+      this.batchStats = this._bakeGraphics();
+    }
+
+    _bakeGraphics() {
+      const keep = [];
+      const add = (o) => { if (o) keep.push(o); };
+      for (const key of ['sky', 'planet', 'moon', 'dust', 'fireflies']) add(this[key]);
+      for (const key of ['rings', 'signs', 'sway']) {
+        for (const a of (this.anim[key] || [])) { add(a.mesh); add(a.sprite); add(a.sign); add(a.obj); }
+      }
+      for (const p of (this.pads || [])) { add(p.group); add(p.ring); add(p.inner); add(p.halo); add(p.beam); }
+      for (const it of (this.items || [])) { add(it.group); add(it.ped); add(it.pedRing); add(it.halo); }
+      for (const f of (this.flames || [])) add(f.obj);
+      for (const m of (this.mist || [])) add(m.sp);
+      return RA.Batch.batchStatic(this.root, { keep, cellSize: 16, label: this.mapId });
     }
 
     dispose() {
@@ -57,15 +74,44 @@
         this.scene.remove(this.root);
         if (this.scene.fog) this.scene.fog = null;
       }
+      // A DirectionalLight owns its shadow render target. Removing the light does not release
+      // that GPU texture, so every arena rebuild (map switch) would otherwise leak a 2048² map.
+      if (this.sun && this.sun.shadow && this.sun.shadow.map) {
+        this.sun.shadow.map.dispose();
+        this.sun.shadow.map = null;
+      }
+      // Textures shared by RA.getTextures() (glow, pad, crates…) outlive any single map and are
+      // also used by effects outside this root. Per-arena clones (repeat variants, planet/sign
+      // canvases, jungle material textures) are owned here and must be released or every map
+      // switch leaks GPU memory.
+      const shared = new Set();
+      if (this.tex) for (const key of Object.keys(this.tex)) {
+        const t = this.tex[key];
+        if (t && t.isTexture) shared.add(t);
+      }
+      const owned = new Set();
+      const mapSlots = ['map', 'alphaMap', 'aoMap', 'bumpMap', 'displacementMap', 'emissiveMap', 'envMap',
+        'lightMap', 'metalnessMap', 'normalMap', 'roughnessMap', 'specularMap', 'gradientMap', 'matcap'];
       this.root.traverse((o) => {
+        // InstancedMesh keeps its instanceMatrix outside geometry.attributes; only its own
+        // dispose() releases that GPU buffer (used by the jungle vine canopy).
+        if (o.isInstancedMesh && o.dispose) o.dispose();
         if (o.geometry) o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
         for (const m of mats) {
           if (!m) continue;
-          // Shared textures from RA.getTextures() stay cached; only material programs are released.
+          // Cached prop materials belong to visuals.js and are reused by weapons/templates that
+          // outlive this arena; neither the material nor any texture it might gain in the future
+          // is owned here.
+          if (m.userData && m.userData.shared) continue;
+          for (const key of mapSlots) {
+            const t = m[key];
+            if (t && t.isTexture && !shared.has(t)) owned.add(t);
+          }
           if (m.dispose) m.dispose();
         }
       });
+      for (const t of owned) t.dispose();
       this.colliders.length = 0;
       this.items.length = 0;
       this.pads.length = 0;

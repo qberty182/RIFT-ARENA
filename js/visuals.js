@@ -463,7 +463,12 @@
   };
 
   // ---------------------------------------------------------------- materials
-  function std(color, metalness, roughness, emissive, intensity) {
+  // Immutable prop materials are cached by value. Dozens of pickups/weapons share the same
+  // brass, gunmetal and glow recipes, so this both saves material/program churn and lets
+  // batchRigid() fold their boxes into one draw call per material. Bots use stdUnique()
+  // below because their armour emissive is animated per fighter.
+  const _stdCache = new Map();
+  function _makeStd(color, metalness, roughness, emissive, intensity) {
     return new T.MeshStandardMaterial({
       color, metalness: metalness === undefined ? 0.6 : metalness,
       roughness: roughness === undefined ? 0.5 : roughness,
@@ -471,6 +476,20 @@
       emissiveIntensity: intensity === undefined ? 0 : intensity,
       flatShading: true,
     });
+  }
+  function std(color, metalness, roughness, emissive, intensity) {
+    const key = [color, metalness === undefined ? 0.6 : metalness, roughness === undefined ? 0.5 : roughness,
+      emissive === undefined ? 0 : emissive, intensity === undefined ? 0 : intensity].join('|');
+    let m = _stdCache.get(key);
+    if (!m) {
+      m = _makeStd(color, metalness, roughness, emissive, intensity);
+      m.userData.shared = true; // lives in the cache across arena rebuilds; Arena.dispose leaves it alone
+      _stdCache.set(key, m);
+    }
+    return m;
+  }
+  function stdUnique(color, metalness, roughness, emissive, intensity) {
+    return _makeStd(color, metalness, roughness, emissive, intensity);
   }
 
   function addBox(g, w, h, d, mat, x, y, z, rx, ry, rz) {
@@ -676,6 +695,11 @@
     g.add(muzzle);
     g.userData.muzzle = muzzle;
 
+    // Weapons are rigid models: bake the boxes/cylinders per material while keeping the
+    // animation anchors (muzzle, flash) as independent children. Do this before the view-model
+    // branch sets frustumCulled=false, otherwise those meshes would be rejected by the baker.
+    RA.Batch.batchRigid(g);
+
     if (o.view) {
       const flash = glowSprite(def.color, 0.34, 0.0);
       flash.name = 'flash';
@@ -767,6 +791,7 @@
       }
     }
     g.traverse((m) => { if (m.isMesh) { m.castShadow = false; } });
+    RA.Batch.batchRigid(g);
     return g;
   };
 
@@ -780,11 +805,11 @@
   RA.buildBotModel = function (profile) {
     const root = new T.Group();
     const color = profile.color;
-    const armor = std(0x171d29, 0.82, 0.36);
-    const armor2 = std(0x2a3346, 0.85, 0.38);
-    const suit = std(0x0c0f16, 0.25, 0.82);
-    const accent = std(color, 0.35, 0.35, color, 1.25);
-    const visor = std(color, 0.2, 0.25, color, 2.6);
+    const armor = stdUnique(0x171d29, 0.82, 0.36);
+    const armor2 = stdUnique(0x2a3346, 0.85, 0.38);
+    const suit = stdUnique(0x0c0f16, 0.25, 0.82);
+    const accent = stdUnique(color, 0.35, 0.35, color, 1.25);
+    const visor = stdUnique(color, 0.2, 0.25, color, 2.6);
     const flashMats = [armor, armor2, suit];
 
     // pelvis
@@ -857,6 +882,9 @@
 
     root.scale.setScalar(0.94);
     root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    // Merge each rigid part (pelvis, leg, torso, head, gun mount) without flattening the groups
+    // that the walk cycle/aim animation rotates. The gun is a pre-baked template clone.
+    RA.Batch.batchRigid(root);
     root.userData = { torso, head, legL, legR, gunMount, flashMats, visor, accent, color, flash: 0, baseArmorEmissive: 0x000000 };
     return root;
   };

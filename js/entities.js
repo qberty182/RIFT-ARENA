@@ -955,6 +955,32 @@
       ud.accent.emissiveIntensity = intensity;
       ud.visor.emissiveIntensity = 2.6 + (this.spawnProtect > 0 ? 1.2 + Math.sin(now * 0.014) * 0.8 : 0);
     }
+
+    // Called when a smaller bot roster replaces this fighter. Body batches and label
+    // canvas/texture are owned by the bot; the gun clone is deliberately skipped because it
+    // shares geometry and cached materials with game.weaponTemplates.
+    dispose() {
+      const model = this.model;
+      if (!model) return;
+      const gunParts = new Set();
+      if (this.gunMesh) this.gunMesh.traverse((o) => gunParts.add(o));
+      const materials = new Set();
+      model.traverse((o) => {
+        if (!o.isMesh || gunParts.has(o)) return;
+        if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) if (m) materials.add(m);
+      });
+      for (const m of materials) {
+        if (m.userData && m.userData.shared) continue;
+        if (m.dispose) m.dispose();
+      }
+      if (this.labelSprite && this.labelSprite.material) this.labelSprite.material.dispose();
+      if (this.labelTex) this.labelTex.dispose();
+      if (model.parent) model.parent.remove(model);
+      this.gunMesh = null;
+      this.gunType = null;
+    }
   }
 
   RA.Bot = Bot;

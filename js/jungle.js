@@ -402,16 +402,52 @@
   }
 
   function addVine(arena, x, topY, z, len, rotY, width) {
-    const g = new T.Group();
-    g.position.set(x, topY, z);
-    g.rotation.y = rotY || 0;
-    const geo = new T.PlaneGeometry(width || 0.62, len);
-    geo.translate(0, -len / 2, 0);
-    const m = new T.Mesh(geo, arena.basic.vine);
-    g.add(m);
-    arena.static.add(g);
-    arena.anim.sway.push({ obj: g, axis: 'x', base: 0, amp: 0.025 + len * 0.004, speed: 0.6 + len * 0.045, phase: Math.random() * 6.28 });
-    return g;
+    // Vines all share one material. Keep only their transform recipe here and draw the whole
+    // canopy as one InstancedMesh (buildVineInstances); the old one-group-per-vine approach cost
+    // 190 draw calls in the jungle. `updateVines` replays the same gentle pendulum sway on the
+    // instance matrices, so the look is preserved without one material/draw per plant.
+    if (!arena.vineData) arena.vineData = [];
+    const data = {
+      x, topY, z, len, rotY: rotY || 0, width: width || 0.62,
+      amp: 0.025 + len * 0.004, speed: 0.6 + len * 0.045, phase: Math.random() * 6.28,
+    };
+    arena.vineData.push(data);
+    return data;
+  }
+
+  const _vinePos = new T.Vector3();
+  const _vineQuat = new T.Quaternion();
+  const _vineScale = new T.Vector3();
+  const _vineMatrix = new T.Matrix4();
+  const _vineEuler = new T.Euler(0, 0, 0, 'XYZ');
+
+  function buildVineInstances(arena) {
+    const list = arena.vineData || [];
+    if (!list.length) return;
+    const geo = new T.PlaneGeometry(1, 1);
+    geo.translate(0, -0.5, 0); // pivot at the attachment point, like the old Groups
+    const mesh = new T.InstancedMesh(geo, arena.basic.vine, list.length);
+    mesh.name = 'vine_instances';
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    arena.vines = mesh;
+    arena.root.add(mesh);
+    updateVines(arena, 0);
+  }
+
+  function updateVines(arena, tt) {
+    const list = arena.vineData, mesh = arena.vines;
+    if (!mesh || !list) return;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      _vineEuler.set(Math.sin(tt * d.speed + d.phase) * d.amp, d.rotY, 0, 'XYZ');
+      _vineQuat.setFromEuler(_vineEuler);
+      _vinePos.set(d.x, d.topY, d.z);
+      _vineScale.set(d.width, d.len, 1);
+      _vineMatrix.compose(_vinePos, _vineQuat, _vineScale);
+      mesh.setMatrixAt(i, _vineMatrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   // Animated flame made of layered cones plus a glow halo.
@@ -1394,6 +1430,7 @@
         m.sp.material.opacity = m.base * (0.82 + 0.18 * Math.sin(tt * 0.27 + m.phase));
       }
     }
+    if (arena.vines) updateVines(arena, tt);
     if (arena.sun) {
       arena.sun.intensity = 2.45;
     }
@@ -1405,6 +1442,7 @@
     arena.static.name = 'static';
     arena.root.add(arena.static);
     arena.flames = [];
+    arena.vineData = [];
     arena.cols = L.columns;
     arena.menuCam = { r: 22.5, y: 11.8, yAmp: 1.6, lookY: 4.2, lookAmp: 0.4, fov: 60, speed: 0.045 };
     makeJungleTextures(arena);
@@ -1419,6 +1457,7 @@
     buildWing(arena, -1);
     buildGroundRuins(arena);
     buildVegetation(arena);
+    buildVineInstances(arena);
     buildJumpPads(arena);
     buildItems(arena);
     buildSpawns(arena);
