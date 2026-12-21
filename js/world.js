@@ -831,7 +831,7 @@
       group.add(halo);
       this.root.add(group);
       const radius = def.kind === 'weapon' ? 1.35 : type === 'health_mega' ? 1.65 : 1.45;
-      const item = { type, def, pos: new T.Vector3(x, y, z), group, pedRing, halo, active: true, timer: 0, phase: Math.random() * 6.28, baseY, baseScale, radius, pop: 0, haloOpacity: 0.42 };
+      const item = { type, def, pos: new T.Vector3(x, y, z), group, ped, pedRing, halo, active: true, enabled: true, timer: 0, phase: Math.random() * 6.28, baseY, baseScale, radius, pop: 0, haloOpacity: 0.42 };
       halo.material.opacity = 0.42;
       halo.userData.baseOpacity = 0.42;
       group.userData.item = item;
@@ -878,6 +878,26 @@
       this._addItem('ammo_cells', -25.6, WALKWAY_Y, -7.2);
     }
 
+    // Pick the spawn yaw that looks into open space. Facing the arena centre blindly used to
+    // leave several Rift spawns staring into a pillar two metres away.
+    pickSpawnYaw(x, y, z) {
+      const eye = new T.Vector3(x, y + 1.64, z);
+      const centerYaw = Math.atan2(x, z);
+      const steps = 24;
+      let bestYaw = centerYaw, bestScore = -Infinity;
+      for (let i = 0; i < steps; i++) {
+        const yaw = centerYaw + (i / steps) * Math.PI * 2;
+        const dir = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const hit = this.raycastWorld(eye, dir, 26);
+        const dist = hit ? hit.t : 26;
+        const off = Math.abs(U.angleDelta(centerYaw, yaw));
+        // Prefer long sight lines, but stay as close to "towards the middle" as possible.
+        const score = Math.min(dist, 14) + (dist >= 14 ? 2 : 0) - off * 1.6;
+        if (score > bestScore) { bestScore = score; bestYaw = yaw; }
+      }
+      return bestYaw;
+    }
+
     buildSpawnPoints() {
       const raw = [
         [-8.9, 0, -3.3], [8.9, 0, -3.3], [8.9, 0, 3.3], [-8.9, 0, 3.3],
@@ -889,7 +909,7 @@
       ];
       for (const [x, y, z] of raw) {
         if (this.collidesAt(x, y + 0.03, z, 0.47, 1.7)) continue;
-        this.spawnPoints.push({ x, y: y + 0.002, z, yaw: Math.atan2(x, z), node: -1 });
+        this.spawnPoints.push({ x, y: y + 0.002, z, yaw: this.pickSpawnYaw(x, y + 0.002, z), node: -1 });
       }
     }
 
@@ -901,15 +921,53 @@
     }
 
     reviveItem(item) {
+      if (item.enabled === false) {
+        item.active = false; item.timer = 0;
+        item.group.visible = false; item.pedRing.visible = false;
+        if (item.ped) item.ped.visible = false;
+        return;
+      }
       item.active = true;
       item.timer = 0;
       item.group.visible = true;
+      item.pedRing.visible = true;
+      if (item.ped) item.ped.visible = true;
       item.pop = 1;
       item.pedRing.material.color.setHex(RA.itemGlowColor(item.type));
     }
 
     resetItems() {
       for (const it of this.items) this.reviveItem(it);
+    }
+
+    // Weapon layouts control which weapons (and their ammo) appear on the map. Health and
+    // armor stay; pickups for weapons outside the layout are hidden and never respawn.
+    applyLayout(layout) {
+      const weapons = layout && layout.weapons;
+      for (const it of this.items) {
+        let ok = true;
+        if (weapons) {
+          const inf = layout.infinite || [];
+          if (it.def.kind === 'weapon') {
+            ok = weapons.indexOf(it.def.weapon) >= 0;
+            // Arcade layouts have infinite ammo – weapon and ammo pickups for those guns
+            // would be unpickable clutter, so leave them out of the arena.
+            if (ok && inf.indexOf(RA.WEAPONS[it.def.weapon].ammo || '') >= 0) ok = false;
+          }
+          else if (it.def.kind === 'ammo') {
+            ok = inf.indexOf(it.def.ammo) < 0 && weapons.some((w) => RA.WEAPONS[w] && RA.WEAPONS[w].ammo === it.def.ammo);
+          }
+        }
+        it.enabled = ok;
+        if (!ok) {
+          it.active = false; it.timer = 0;
+          it.group.visible = false; it.pedRing.visible = false;
+          if (it.ped) it.ped.visible = false;
+        } else if (it.ped) {
+          it.ped.visible = true;
+        }
+      }
+      this.resetItems();
     }
 
     update(dt, time) {
@@ -949,6 +1007,7 @@
         p.beam.scale.set(1 + p.flash * 0.35, 1 + p.flash * 0.12, 1 + p.flash * 0.35);
       }
       for (const it of this.items) {
+        if (it.enabled === false) continue;
         if (!it.active) {
           it.timer -= dt;
           if (it.timer <= 0) this.reviveItem(it);

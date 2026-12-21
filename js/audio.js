@@ -216,6 +216,13 @@
       this.noiseBuffer = null;
       this.volume = 0.7;
       this._ambientStarted = false;
+      // Metal soundtrack (js/music.js + js/music-data.js). Created in init() once the
+      // AudioContext exists; the fields below hold settings requested before that.
+      this.music = null;
+      this.musicTrack = 'menu';
+      this.musicVolume = 0.55;
+      this.musicDucked = false;
+      this.announcer = null;
       this.buffers = {};
       this._decodeStarted = false;
       this._samplesReady = false;
@@ -277,8 +284,46 @@
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
       this._decodeSamples();
+      this._setupMusic();
+      this._setupAnnouncer();
       this._startAmbient();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+
+    // Create the metal soundtrack engine (if js/music.js + js/music-data.js are loaded).
+    // Runs after master / sfx exist, so musicGain -> master -> compressor -> destination.
+    _setupMusic() {
+      if (this.music || !this.ctx) return;
+      const MusicEngine = RA.MusicEngine || RA.Music;
+      if (typeof MusicEngine !== 'function') return;
+      if (!RA.MUSIC_DATA || typeof RA.MUSIC_DATA !== 'object') return; // no soundtrack data loaded
+      try {
+        this.music = new MusicEngine(this, {
+          track: this.musicTrack || 'menu',
+          volume: this.musicVolume,
+          ducked: this.musicDucked,
+        });
+      } catch (e) {
+        this.music = null; // soundtrack is optional: never break the game's audio for it
+      }
+    }
+
+    // Demonic arena announcer (kill streaks / multi-kills): js/announcer.js + js/announcer-data.js.
+    _setupAnnouncer() {
+      if (this.announcer || !this.ctx) return;
+      const Announcer = RA.Announcer;
+      if (typeof Announcer !== 'function' || !RA.ANNOUNCER_DATA) return;
+      try {
+        this.announcer = new Announcer(this);
+      } catch (e) {
+        this.announcer = null; // announcer is optional: never break game audio
+      }
+    }
+
+    sayAnnouncer(name) {
+      if (!this.announcer) this._setupAnnouncer();
+      if (this.announcer && typeof this.announcer.say === 'function') return this.announcer.say(name);
+      return false;
     }
 
     // Short stereo impulse response: darkening noise tail plus a few early reflections.
@@ -421,14 +466,43 @@
       }
     }
 
+    // ------------------------------------------------------------- metal soundtrack
+    // All are safe to call before init() (audio.js remembers the request and applies it in
+    // _setupMusic) and when js/music.js / js/music-data.js are not loaded (no-ops).
+    setMusicTrack(name) {
+      const known = (RA.MUSIC_DATA && Object.prototype.hasOwnProperty.call(RA.MUSIC_DATA, name)) ||
+        name === 'menu' || name === 'rift' || name === 'jungle';
+      if (!known) return false;
+      this.musicTrack = name;
+      if (this.music && typeof this.music.setTrack === 'function') this.music.setTrack(name);
+      return true;
+    }
+
+    setMusicVolume(v) {
+      v = Number(v);
+      if (!isFinite(v)) v = 0.55;
+      this.musicVolume = Math.max(0, Math.min(1, v));
+      if (this.music && typeof this.music.setVolume === 'function') this.music.setVolume(this.musicVolume);
+      return this.musicVolume;
+    }
+
+    setMusicDucked(on) {
+      this.musicDucked = !!on;
+      if (this.music && typeof this.music.setDucked === 'function') this.music.setDucked(this.musicDucked);
+      return this.musicDucked;
+    }
+
     _startAmbient() {
       if (this._ambientStarted || !this.ctx) return;
       this._ambientStarted = true;
       const ctx = this.ctx;
       const t = ctx.currentTime;
       const g = this.ambientGain;
+      // With the metal soundtrack playing, the reactor drone is pulled back (~-7 dB) so the
+      // two low-end beds don't fight; without a soundtrack it keeps its original level.
+      const level = this.music ? 0.09 : 0.2;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.2, t + 3.0);
+      g.gain.exponentialRampToValueAtTime(level, t + 3.0);
 
       // Deep two-note reactor drone.
       [55, 82.41, 110.3].forEach((freq, i) => {

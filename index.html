@@ -13,6 +13,8 @@
     <canvas id="game" aria-label="Rift Arena spelplan"></canvas>
     <div id="fx-vignette"></div>
     <div id="hurt-vignette"></div>
+    <div id="kill-flash"></div>
+    <div id="speed-lines"></div>
 
     <div id="zoom-overlay">
       <div class="scope-ring"></div>
@@ -26,14 +28,19 @@
     <div id="hud" class="hidden">
       <div id="hud-top">
         <div class="hud-chip" id="hud-mode">
-          <span class="chip-dot"></span> DEATHMATCH
-          <span class="chip-sub">FRAG-GRÄNS <b id="hud-fraglimit">20</b></span>
+          <span class="chip-dot"></span> <span id="hud-mode-name">DEATHMATCH</span>
+          <span class="chip-sub"><span id="hud-mode-sub-label">FRAG-GRÄNS</span> <b id="hud-fraglimit">20</b></span>
         </div>
         <div id="hud-timer-wrap">
           <div id="hud-timer">10:00</div>
           <div class="hud-timer-label">ÅTERSTÅENDE TID</div>
         </div>
         <div id="hud-miniboard" aria-label="Ställning"></div>
+      </div>
+
+      <div id="hud-objective" class="hidden" aria-live="off">
+        <div id="obj-scores" class="obj-scores"></div>
+        <div id="obj-zones" class="obj-zones"></div>
       </div>
 
       <div id="crosshair">
@@ -108,8 +115,8 @@
               <h2>RESULTAT</h2>
             </div>
             <div class="score-meta">
-              <div><span>LÄGE</span><b>DEATHMATCH</b></div>
-              <div><span>FRAG-GRÄNS</span><b id="score-fraglimit">20</b></div>
+              <div><span>LÄGE</span><b id="score-mode">DEATHMATCH</b></div>
+              <div><span id="score-limit-label">FRAG-GRÄNS</span><b id="score-fraglimit">20</b></div>
               <div><span>TID KVAR</span><b id="score-time">10:00</b></div>
             </div>
           </div>
@@ -159,40 +166,57 @@
           <section class="match-setup">
             <div class="setup-title"><span>MATCHUPPRÄTTNING</span><i></i></div>
             <div class="setup-row">
+              <div class="setup-label">SPELLÄGE</div>
+              <div class="segmented segmented-wide" id="seg-mode" data-setting="mode" role="group" aria-label="Spelläge">
+                <button data-value="dm" class="active" aria-pressed="true">DEATHMATCH</button>
+                <button data-value="tdm" aria-pressed="false">LAG-DEATHMATCH</button>
+                <button data-value="dom" aria-pressed="false">DOMINATION</button>
+              </div>
+            </div>
+            <div class="setup-row">
               <div class="setup-label">KARTA</div>
-              <div class="segmented segmented-wide" id="seg-map" data-setting="map">
-                <button data-value="rift" class="active">RIFT ARENA</button>
-                <button data-value="jungle">DJUNGTEMPEL</button>
+              <div class="segmented segmented-wide" id="seg-map" data-setting="map" role="group" aria-label="Karta">
+                <button data-value="rift" class="active" aria-pressed="true">RIFT ARENA</button>
+                <button data-value="jungle" aria-pressed="false">DJUNGTEMPEL</button>
+              </div>
+            </div>
+            <div class="setup-row">
+              <div class="setup-label">VAPENLAYOUT</div>
+              <div class="segmented segmented-wide" id="seg-loadout" data-setting="loadout" role="group" aria-label="Vapenlayout">
+                <button data-value="classic" class="active" aria-pressed="true">KLASSISK</button>
+                <button data-value="rocket" aria-pressed="false">RAKETARENA</button>
+                <button data-value="instagib" aria-pressed="false">INSTAGIB</button>
+                <button data-value="energy" aria-pressed="false">ENERGI</button>
               </div>
             </div>
             <div class="setup-row">
               <div class="setup-label">SVÅRIGHETSGRAD</div>
-              <div class="segmented" id="seg-difficulty" data-setting="difficulty">
-                <button data-value="easy">LÄTT</button>
-                <button data-value="normal" class="active">NORMAL</button>
-                <button data-value="hard">SVÅR</button>
-                <button data-value="nightmare">MARDÖM</button>
+              <div class="segmented" id="seg-difficulty" data-setting="difficulty" role="group" aria-label="Svårighetsgrad">
+                <button data-value="easy" aria-pressed="false">LÄTT</button>
+                <button data-value="normal" class="active" aria-pressed="true">NORMAL</button>
+                <button data-value="hard" aria-pressed="false">SVÅR</button>
+                <button data-value="nightmare" aria-pressed="false">MARDÖM</button>
               </div>
             </div>
             <div class="setup-row">
               <div class="setup-label">ANTAL BOTAR</div>
-              <div class="segmented" id="seg-bots" data-setting="bots">
-                <button data-value="3">3</button>
-                <button data-value="4">4</button>
-                <button data-value="5" class="active">5</button>
-                <button data-value="6">6</button>
-                <button data-value="7">7</button>
+              <div class="segmented" id="seg-bots" data-setting="bots" role="group" aria-label="Antal botar">
+                <button data-value="3" aria-pressed="false">3</button>
+                <button data-value="4" aria-pressed="false">4</button>
+                <button data-value="5" class="active" aria-pressed="true">5</button>
+                <button data-value="6" aria-pressed="false">6</button>
+                <button data-value="7" aria-pressed="false">7</button>
               </div>
             </div>
             <div class="setup-row">
-              <div class="setup-label">FRAG-GRÄNS</div>
-              <div class="segmented" id="seg-fraglimit" data-setting="fragLimit">
-                <button data-value="15">15</button>
-                <button data-value="20" class="active">20</button>
-                <button data-value="30">30</button>
+              <div class="setup-label" id="setup-limit-label">FRAG-GRÄNS</div>
+              <div class="segmented" id="seg-fraglimit" data-setting="fragLimit" role="group" aria-label="Frag-gräns">
+                <button data-value="15" aria-pressed="false">15</button>
+                <button data-value="20" class="active" aria-pressed="true">20</button>
+                <button data-value="30" aria-pressed="false">30</button>
               </div>
             </div>
-            <div class="setup-foot">MATCHTID <b>10:00</b> · FÖRST TILL FRAG-GRÄNSEN VINNER</div>
+            <div class="setup-foot" id="setup-foot">MATCHTID <b>10:00</b> · FÖRST TILL FRAG-GRÄNSEN VINNER</div>
           </section>
         </div>
 
@@ -210,10 +234,10 @@
     </div>
 
     <!-- ===================================================== PAUSE -->
-    <div id="pause" class="overlay-screen hidden">
+    <div id="pause" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
         <div class="eyebrow">// STRIDEN VILAR</div>
-        <h2 class="screen-title">PAUS</h2>
+        <h2 class="screen-title" id="pause-title">PAUS</h2>
         <div class="pause-stats" id="pause-stats"></div>
         <div class="pause-actions">
           <button id="btn-resume" class="btn btn-primary"><span>FORTSÄTT</span><i>→</i></button>
@@ -225,11 +249,12 @@
     </div>
 
     <!-- ===================================================== END SCREEN -->
-    <div id="end" class="overlay-screen hidden">
+    <div id="end" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="end-card" id="end-card">
         <div class="eyebrow" id="end-eyebrow">// MATCHEN ÄR SLUT</div>
         <h2 class="screen-title" id="end-title">DU VANN!</h2>
         <p class="end-sub" id="end-sub"></p>
+        <div id="end-recap" class="end-recap"></div>
         <div class="score-table end-table">
           <div class="score-row score-header">
             <span class="col-rank">#</span><span class="col-name">SPELARE</span><span class="col-frags">FRAGS</span><span class="col-deaths">DÖDSFALL</span><span class="col-kd">K/D</span>
@@ -244,43 +269,51 @@
     </div>
 
     <!-- ===================================================== SETTINGS MODAL -->
-    <div id="settings-modal" class="modal hidden">
+    <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-card">
         <div class="modal-head">
           <div>
             <div class="eyebrow">// SYSTEM</div>
-            <h2>INSTÄLLNINGAR</h2>
+            <h2 id="settings-title">INSTÄLLNINGAR</h2>
           </div>
-          <button class="modal-close" data-close="settings-modal">×</button>
+          <button class="modal-close" data-close="settings-modal" aria-label="Stäng inställningar">×</button>
         </div>
         <div class="setting-row">
-          <div class="setting-label"><span>MUSKÄNSLIGHET</span><small>Hur snabbt kameran följer musen</small></div>
+          <label class="setting-label" for="set-sensitivity"><span>MUSKÄNSLIGHET</span><small>Hur snabbt kameran följer musen</small></label>
           <div class="setting-control"><input type="range" id="set-sensitivity" min="0.3" max="2.5" step="0.05"><output id="out-sensitivity">1.00</output></div>
         </div>
         <div class="setting-row">
-          <div class="setting-label"><span>SYNFÄLT</span><small>Horisontellt synfält i grader</small></div>
+          <label class="setting-label" for="set-fov"><span>SYNFÄLT</span><small>Horisontellt synfält i grader</small></label>
           <div class="setting-control"><input type="range" id="set-fov" min="85" max="120" step="1"><output id="out-fov">100°</output></div>
         </div>
         <div class="setting-row">
-          <div class="setting-label"><span>VOLYM</span><small>Musik, effekter och explosioner</small></div>
+          <label class="setting-label" for="set-volume"><span>VOLYM</span><small>Totalvolym – effekter, omgivning och musik</small></label>
           <div class="setting-control"><input type="range" id="set-volume" min="0" max="100" step="1"><output id="out-volume">70%</output></div>
         </div>
         <div class="setting-row">
+          <label class="setting-label" for="set-music"><span>METALMUSIK</span><small>Musikens egen nivå – 0 % stänger av</small></label>
+          <div class="setting-control"><input type="range" id="set-music" min="0" max="100" step="1"><output id="out-music">55%</output></div>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="set-music-choice"><span>MUSIKVAL</span><small>Välj låt – automatisk följer menyn och kartan</small></label>
+          <div class="setting-control setting-select"><select id="set-music-choice" aria-label="Musikval"></select></div>
+        </div>
+        <div class="setting-row">
           <div class="setting-label"><span>KARTA</span><small id="map-note">Byts direkt – sparas automatiskt</small></div>
-          <div class="setting-control"><div class="segmented segmented-wide" id="seg-map-settings" data-setting="map">
-            <button data-value="rift">RIFT ARENA</button><button data-value="jungle">DJUNGTEMPEL</button>
+          <div class="setting-control"><div class="segmented segmented-wide" id="seg-map-settings" data-setting="map" role="group" aria-label="Karta">
+            <button data-value="rift" class="active" aria-pressed="true">RIFT ARENA</button><button data-value="jungle" aria-pressed="false">DJUNGTEMPEL</button>
           </div></div>
         </div>
         <div class="setting-row">
           <div class="setting-label"><span>GRAFIK</span><small>Hög kvalitet ger skuggor och skarpare bild</small></div>
-          <div class="setting-control"><div class="segmented" id="seg-quality" data-setting="quality">
-            <button data-value="high">HÖG</button><button data-value="performance">PRESTANDA</button>
+          <div class="setting-control"><div class="segmented" id="seg-quality" data-setting="quality" role="group" aria-label="Grafik">
+            <button data-value="high" class="active" aria-pressed="true">HÖG</button><button data-value="performance" aria-pressed="false">PRESTANDA</button>
           </div></div>
         </div>
         <div class="setting-row">
           <div class="setting-label"><span>FPS-RÄKNARE</span><small>Visa bildfrekvens i hörnet</small></div>
-          <div class="setting-control"><div class="segmented" id="seg-fps" data-setting="showFps">
-            <button data-value="true">PÅ</button><button data-value="false">AV</button>
+          <div class="setting-control"><div class="segmented" id="seg-fps" data-setting="showFps" role="group" aria-label="FPS-räknare">
+            <button data-value="true" aria-pressed="false">PÅ</button><button data-value="false" class="active" aria-pressed="true">AV</button>
           </div></div>
         </div>
         <div class="modal-foot">
@@ -291,14 +324,14 @@
     </div>
 
     <!-- ===================================================== HOW TO PLAY MODAL -->
-    <div id="howto-modal" class="modal hidden">
+    <div id="howto-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
       <div class="modal-card howto-card">
         <div class="modal-head">
           <div>
             <div class="eyebrow">// FÄLTGUIDE</div>
-            <h2>HUR MAN SPELAR</h2>
+            <h2 id="howto-title">HUR MAN SPELAR</h2>
           </div>
-          <button class="modal-close" data-close="howto-modal">×</button>
+          <button class="modal-close" data-close="howto-modal" aria-label="Stäng hur man spelar">×</button>
         </div>
         <div class="howto-grid">
           <div class="howto-col">
@@ -306,7 +339,7 @@
             <div class="keyrow"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Rör dig – straffa i sidled för att behålla farten</span></div>
             <div class="keyrow"><kbd>MELLANSLAG</kbd><span>Hoppa. Håll ned för att hoppa igen direkt vid landning</span></div>
             <div class="keyrow"><kbd>VÄNSTER MUS</kbd><span>Skjut</span></div>
-            <div class="keyrow"><kbd>HÖGER MUS</kbd><span>Sikte med Railgun (zoom)</span></div>
+            <div class="keyrow"><kbd>HÖGER MUS</kbd><span>Håll inne för zoom/sikte med alla vapen (Railgun har starkast förstoring)</span></div>
             <div class="keyrow"><kbd>1</kbd>–<kbd>6</kbd><kbd>HJUL</kbd><span>Byt vapen</span></div>
             <div class="keyrow"><kbd>Q</kbd><span>Byt till föregående vapen</span></div>
             <div class="keyrow"><kbd>TAB</kbd><span>Håll inne för resultattavla</span></div>
@@ -318,15 +351,20 @@
               <li><b>Rocket jump:</b> Sikta rakt ned och skjut med raketgeväret mitt i ett hopp – explosionen slungar dig uppåt, men skadar dig.</li>
               <li><b>Jump pads:</b> De glödande plattorna skickar dig upp till övervåningen – där väntar tunga vapen och ammunition.</li>
               <li><b>Rustning</b> absorberar 65 % av skadan. Kombinera Mega Health på mittplattformen med tung rustning i hörnen.</li>
-              <li><b>Railgun</b> genomborrar flera fiender och gör mest skada per skott. Höger mus ger ett precist sikte.</li>
+              <li><b>Railgun</b> genomborrar flera fiender och gör mest skada per skott. Höger mus ger ett precist sikte – och alla andra vapen har också zoom med höger mus.</li>
+              <li><b>Kill streaks &amp; splatter:</b> Döda flera fiender i rad utan att dö – vid 3, 5, 7, 10 och 15 i rad hörs announcern med sin demoniska röst (Killing Spree, Rampage, Unstoppable, Godlike, Legendary). Snabba dubbel- och trippeldödningar får egna utrop. Varje död fiende sprängs i blod, rustningsdelar och lemmar; bloddroppar och splatter stannar kvar på golv och väggar. Gyllene burst och kraftigare skak är reserverade för streak- och multi-kill-utrop.</li>
+              <li><b>Musikval:</b> I inställningarna väljer du soundtrack – automatiskt efter karta eller någon av de fem CC0-metal-låtarna.</li>
               <li><b>Två kartor:</b> Välj mellan Rift Arena och Djungeltemplet i menyn. I djungeln leder stentrapporna upp till tempelbroarna och runplattorna slungar dig upp på terrasserna.</li>
               <li><b>Blixtgevräret</b> är dödligt under 17 meter men använder samma celler som plasmageväret.</li>
               <li>Plockföremål återuppstår efter en stund. Håll koll på ljuspelarna – och på ljudet av en laddad raket.</li>
+              <li><b>Sju gladiatorer, sju spelstilar:</b> Varje bot har en egen roll – RUSHER, TANK, PRICKSKYTT, FLANKARE, DUELLANT, BAKHÅLL eller HOPPARE. Rollen visas bredvid botens namn i resultattavlan (håll in TAB).</li>
+              <li><b>Spellägen:</b> Deathmatch, Lag-Deathmatch och Domination. I Domination fångar du zoner (A, B, C) genom att stå i dem – håll dem för att tjäna poäng. Du och dina allierade botar är blå, fienderna röda.</li>
+              <li><b>Vapenlayout:</b> Klassisk, Raketarena, Instagib eller Energi. Layouten avgör vilka vapen som finns på kartan och vad alla börjar med. I Instagib räcker ett rail-skott för att döda.</li>
             </ul>
           </div>
         </div>
         <div class="modal-foot">
-          <span>Vapenljud: realistiska CC0-inspelningar från OpenGameArt och sci-fi-lager från Kenney, inbyggda i spelet.</span>
+          <span>Vapenljud: realistiska CC0-inspelningar från OpenGameArt och sci-fi-lager från Kenney. Metal-soundtracket är fem CC0-låtar av nene (OpenGameArt) – se sounds/CREDITS.md.</span>
           <button class="btn btn-primary btn-small" data-close="howto-modal"><span>UPPFATTAT</span><i>✓</i></button>
         </div>
       </div>
@@ -342,6 +380,10 @@
   <script src="vendor/three.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/sfx-data.js"></script>
+  <script src="js/music-data.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/announcer-data.js"></script>
+  <script src="js/announcer.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/visuals.js"></script>
   <script src="js/world.js"></script>

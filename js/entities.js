@@ -7,6 +7,13 @@
   const P = RA.PHYS;
   const WEAPON_ORDER = RA.WEAPON_ORDER;
 
+  // Fallback play-style so a profile without traits still behaves like a baseline bot.
+  const DEFAULT_TRAITS = {
+    aggro: 1, aim: 1, reaction: 1, strafe: 1, jump: 1, range: 1, speed: 1,
+    caution: 1, loot: 1, focus: 1, weaponBias: {},
+  };
+  const traitsOf = (profile) => Object.assign({}, DEFAULT_TRAITS, (profile && profile.traits) || {});
+
   class Bot {
     constructor(profile, id, game) {
       this.id = id;
@@ -59,6 +66,11 @@
       this.target = null; this.targetVisible = false; this.targetDist = 999;
       this.desiredMag = 0;
       this.lastDamager = null;
+      this.lastAttacker = null; this.lastHurtTime = -99;
+      this.lastSeenPos = new T.Vector3(); this.lastSeenTime = -99;
+      this.healThinkTimer = 0;
+      this.goalZone = null;
+      this.traits = traitsOf(profile);
     }
 
     eye() {
@@ -96,6 +108,10 @@
       this.labelSprite.visible = true;
       this.flash = 0; this.recoil = 0; this.applyFlash();
       this.target = null; this.targetVisible = false; this.targetDist = 999;
+      this.lastAttacker = null; this.lastHurtTime = -99;
+      this.lastSeenPos.set(0, 0, 0); this.lastSeenTime = -99;
+      this.healThinkTimer = 0;
+      this.goalZone = null;
       this.reaction = 0; this.thinkTimer = 0.15; this.weaponTimer = 0.2;
       this.path = []; this.pathIndex = 0; this.goalNode = -1; this.goalItem = null; this.goalType = 'roam';
       this.goalTimer = 0.1; this.goalHold = 0; this.repathTimer = 0.1;
@@ -213,6 +229,7 @@
       if (this.weaponTimer > 0) this.weaponTimer -= dt;
       if (this.goalTimer > 0) this.goalTimer -= dt;
       if (this.stuckCheck > 0) this.stuckCheck -= dt;
+      if (this.healThinkTimer > 0) this.healThinkTimer -= dt;
       if (this.padLock > 0) {
         this.padLock -= dt;
         if (this.padLock <= 0 && this.justLaunched) {
@@ -220,6 +237,12 @@
         }
       }
       if (this.spawnProtect > 0) this.spawnProtect -= dt;
+      // Mega Health decays above 100 hp for bots too, exactly like it does for the player.
+      if (this.health > P.maxHealth) {
+        this.health = Math.max(P.maxHealth, this.health - dt);
+        this._megaLabelT = (this._megaLabelT || 0) - dt;
+        if (this._megaLabelT <= 0) { this._megaLabelT = 0.25; this.updateLabel(); }
+      }
       if (this.flash > 0) {
         this.flash = Math.max(0, this.flash - dt * 5.5);
         this.applyFlash();
@@ -238,7 +261,6 @@
         this.chooseTarget(game, diff, !this.target || !this.target.alive);
         this.thinkTimer = 0.3 + Math.random() * 0.25;
       }
-      this.refreshTarget(game, diff);
 
       // ---------------------------------------------------------- weapon choice
       if (this.weaponTimer <= 0) {
@@ -249,14 +271,30 @@
       // ---------------------------------------------------------- movement
       let desired = { x: 0, z: 0, mag: 0 };
       let inCombat = false;
+      const tr = this.traits;
       if (this.padLock > 0) {
         // ballistic flight – no air steering
         this.desiredMag = 0;
       } else {
+        // A badly hurt bot breaks off to look for health instead of fighting to the death.
+        const hasHealGoal = this.goalType === 'item' && this.goalItem && this.goalItem.def.kind === 'health' && this.goalItem.active;
+        if (this.health < 56 * tr.caution && this.healThinkTimer <= 0 && !hasHealGoal) {
+          this.healThinkTimer = 0.8;
+          // Only re-plan when a health pickup actually exists; otherwise keep the current
+          // goal and path instead of dropping what the bot was doing every 0.8 s.
+          const anyHealth = game.arena.items.some((it) => it.active && it.def.kind === 'health');
+          if (anyHealth) {
+            this.chooseGoal(game, diff);
+            this.path = []; this.repathTimer = 0; this.goalHold = 0;
+          }
+        }
         const wdef = RA.WEAPONS[this.currentWeapon];
-        const retreating = this.goalType === 'item' && this.goalItem && this.goalItem.def.kind === 'health' && this.goalItem.active && this.health < 42;
+        const retreating = this.goalType === 'item' && this.goalItem && this.goalItem.def.kind === 'health' && this.goalItem.active && this.health < 58 * tr.caution;
         const combatRange = wdef.id === 'rail' ? 30 : wdef.id === 'shotgun' ? 13 : wdef.id === 'lightning' ? 15 : wdef.id === 'rocket' ? 25 : 21;
-        inCombat = !!(this.target && this.target.alive && this.targetVisible && this.targetDist < combatRange && !retreating);
+        // In Domination a bot on its way to a zone keeps moving there even while shooting;
+        // once inside the zone it strafes/fights as usual.
+        const pushingObjective = game.settings.mode === 'dom' && this.goalType === 'zone' && this.goalZone && !this._inZone(this.goalZone);
+        inCombat = !!(this.target && this.target.alive && this.targetVisible && this.targetDist < combatRange && !retreating && !pushingObjective);
         if (inCombat) {
           desired = this._combatMove(game, diff, dt);
           this.navMode = false;
@@ -268,8 +306,8 @@
         // occasional combat hops
         if (this.onGround && this.jumpCooldown <= 0) {
           let chance = 0;
-          if (inCombat) chance = diff.jumpChance * 1.05 * dt;
-          else if (desired.mag > 1) chance = diff.jumpChance * 0.12 * dt;
+          if (inCombat) chance = diff.jumpChance * 1.05 * tr.jump * dt;
+          else if (desired.mag > 1) chance = diff.jumpChance * 0.12 * tr.jump * dt;
           if (Math.random() < chance) this._jump(game);
         }
         const rate = this.onGround ? 12.5 : 3.1;
@@ -286,18 +324,30 @@
       if (res.landed && this.justLaunched) this.padLock = Math.min(this.padLock, 0.04);
 
       // ---------------------------------------------------------- aim & fire
+      // Re-check visibility after moving: a shot is only fired at a target the bot can actually
+      // see from where it is standing right now (a stale pre-move flag let bots fire into cover).
+      this.refreshTarget(game, diff);
       const eye = this.eye();
-      const aiming = !!(this.target && this.target.alive && this.targetVisible);
+      const hasTarget = !!(this.target && this.target.alive);
+      const memoryValid = hasTarget && (this.targetVisible || game.time - this.lastSeenTime < (diff.memory || 2.2));
+      const aiming = hasTarget && this.targetVisible;
       let aimYawDesired = 0, aimPitchDesired = 0, hasAim = false;
-      if (aiming) {
-        const tp = this.targetPoint(this.target);
-        const wdef = RA.WEAPONS[this.currentWeapon];
-        if (wdef.kind === 'projectile') {
-          const tt = Math.min(1.2, this.targetDist / wdef.speed) * diff.lead;
-          tp.x += this.target.vel.x * tt; tp.z += this.target.vel.z * tt;
-          tp.y += this.target.vel.y * tt * 0.35;
+      if (hasTarget && (aiming || memoryValid)) {
+        let tx, ty, tz;
+        if (aiming) {
+          const tp = this.targetPoint(this.target);
+          const wdef = RA.WEAPONS[this.currentWeapon];
+          if (wdef.kind === 'projectile') {
+            const tt = Math.min(1.2, this.targetDist / wdef.speed) * diff.lead;
+            tp.x += this.target.vel.x * tt; tp.z += this.target.vel.z * tt;
+            tp.y += this.target.vel.y * tt * 0.35;
+          }
+          tx = tp.x; ty = tp.y; tz = tp.z;
+        } else {
+          // Look for the enemy where it was last seen/heard instead of tracking it through walls.
+          tx = this.lastSeenPos.x; ty = this.lastSeenPos.y + 1.15; tz = this.lastSeenPos.z;
         }
-        const dx = tp.x - eye.x, dy = tp.y - eye.y, dz = tp.z - eye.z;
+        const dx = tx - eye.x, dy = ty - eye.y, dz = tz - eye.z;
         aimYawDesired = Math.atan2(-dx, -dz);
         aimPitchDesired = Math.atan2(dy, Math.hypot(dx, dz));
         hasAim = true;
@@ -314,7 +364,8 @@
         }
       }
       if (hasAim) {
-        const maxTurn = diff.turnSpeed * (aiming ? 1.0 : 0.7);
+        // While reacting, the bot has only just noticed the target – turning is slower.
+        const maxTurn = diff.turnSpeed * (aiming ? 1.0 : 0.7) * (this.reaction > 0 ? 0.38 : 1);
         const dyaw = U.angleDelta(this.yaw, aimYawDesired);
         this.yaw += U.clamp(dyaw, -maxTurn * dt, maxTurn * dt);
         this.pitch = U.damp(this.pitch, aimPitchDesired, 11, dt);
@@ -369,22 +420,23 @@
       if (!this.onGround) return;
       this.vel.y = P.jumpSpeed;
       this.onGround = false;
-      this.jumpCooldown = U.rand(1.1, 2.6);
+      this.jumpCooldown = U.rand(1.1, 2.6) / Math.max(0.4, this.traits.jump);
       game.sfxAt('jump', this.pos, 0.28, 1.1);
     }
 
     _combatMove(game, diff, dt) {
       if (!this.target) return { x: 0, z: 0, mag: 0 };
       const arena = game.arena;
+      const tr = this.traits;
       const dx = this.target.pos.x - this.pos.x, dz = this.target.pos.z - this.pos.z;
       const dist = Math.hypot(dx, dz) || 1;
       const fx = dx / dist, fz = dz / dist;
       if (this.strafeTimer <= 0) {
         this.strafeTimer = U.rand(0.45, 1.25);
-        if (Math.random() < 0.78 * diff.strafe) this.strafeDir *= -1;
+        if (Math.random() < Math.min(0.98, 0.78 * diff.strafe * tr.strafe)) this.strafeDir *= -1;
       }
       const w = this.currentWeapon;
-      const ideal = w === 'shotgun' ? 4.6 : w === 'lightning' ? 7 : w === 'plasma' ? 9.5 : w === 'rocket' ? 10.5 : w === 'rail' ? 14.5 : 12;
+      const ideal = (w === 'shotgun' ? 4.6 : w === 'lightning' ? 7 : w === 'plasma' ? 9.5 : w === 'rocket' ? 10.5 : w === 'rail' ? 14.5 : 12) * tr.range;
       let radial = 0;
       if (dist > ideal + 1.8) radial = 1;
       else if (dist < ideal - 2.6) radial = -0.95;
@@ -417,7 +469,7 @@
           }
         }
       }
-      const speed = diff.moveSpeed * (w === 'rail' ? 0.84 : 0.92);
+      const speed = diff.moveSpeed * tr.speed * (w === 'rail' ? 0.84 : 0.92);
       return { x: v.x * speed, z: v.z * speed, mag: speed * (v.x || v.z ? 1 : 0) };
     }
 
@@ -452,6 +504,27 @@
         break;
       }
       if (this.pathIndex >= this.path.length) {
+        // Domination: the zone nav node is reached – hold the zone until the next goal tick.
+        if (this.goalType === 'zone') {
+          this.goalHold = 0.35 + Math.random() * 0.45;
+          this.goalTimer = 0;
+          this.repathTimer = 0;
+          this.path = [];
+          return { x: 0, z: 0, mag: 0 };
+        }
+        // The nav node is only an approach point. Walk the last metres straight onto an item
+        // so pickups with a small radius are not missed – and keep the goal while it is active.
+        if (this.goalType === 'item' && this.goalItem && this.goalItem.active) {
+          const it = this.goalItem;
+          const idx = it.pos.x - this.pos.x, idz = it.pos.z - this.pos.z;
+          const ihd = Math.hypot(idx, idz);
+          if (ihd < 4.2 && Math.abs(it.pos.y - this.pos.y) < 1.7) {
+            const speed = diff.moveSpeed * this.traits.speed * 0.9;
+            if (ihd > 0.35) return { x: (idx / ihd) * speed, z: (idz / ihd) * speed, mag: speed };
+            return { x: 0, z: 0, mag: 0 };
+          }
+          this.goalItem = null;
+        }
         this.goalHold = 0.22 + Math.random() * 0.3;
         this.goalTimer = 0;
         if (this.goalType !== 'hunt') this.goalItem = null;
@@ -463,37 +536,67 @@
       let dx = nd.x - this.pos.x, dz = nd.z - this.pos.z;
       const hd = Math.hypot(dx, dz) || 1;
       dx /= hd; dz /= hd;
-      const speed = diff.moveSpeed * (this.goalType === 'hunt' ? 1.03 : 0.96);
+      const speed = diff.moveSpeed * this.traits.speed * (this.goalType === 'hunt' ? 1.03 : 0.96);
       return { x: dx * speed, z: dz * speed, mag: speed };
     }
 
+    // Perception: a bot only notices what is inside its field of view with a clear line of
+    // sight – or what it hears, gets shot by, or remembers for a short while. No 360° radar.
     chooseTarget(game, diff, forceNew) {
       const eye = this.eye();
-      let best = null, bestScore = Infinity;
+      const tr = this.traits;
+      const now = game.time;
+      const halfFov = ((diff.fovDeg || 118) * Math.PI) / 360;
+      const viewR = diff.viewRange * 1.3;
+      const hearR = diff.hearing || 15;
+      const memory = diff.memory || 2.2;
       const prev = this.target;
+      const prevInMemory = !!(prev && prev.alive && now - this.lastSeenTime < memory);
+      let best = null, bestScore = Infinity;
       for (const e of game.entities) {
         if (e === this || !e.alive) continue;
+        if (game.teamMode && e.team === this.team) continue; // never target a teammate
         const tp = this.targetPoint(e);
         const dx = tp.x - eye.x, dy = tp.y - eye.y, dz = tp.z - eye.z;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > diff.viewRange * 1.75) continue;
-        const los = d <= diff.viewRange * 1.3 && game.arena.hasLineOfSight(eye, tp);
-        let score = los ? d * 0.58 - 10 : d * 0.95 + 6;
+        if (d > Math.max(viewR, hearR * 2.5)) continue;
+        let seen = false;
+        if (d <= viewR) {
+          const ang = Math.abs(U.angleDelta(this.yaw, Math.atan2(-dx, -dz)));
+          if (ang <= halfFov && game.arena.hasLineOfSight(eye, tp)) seen = true;
+        }
+        const shotAge = now - (e.lastShotTime === undefined ? -99 : e.lastShotTime);
+        const noisy = shotAge >= 0 && shotAge < 1.5 && d <= hearR * 1.8;
+        // Nearby footsteps: only a moving/jumping enemy is noticed by close-range hearing.
+        // Standing still behind cover keeps you hidden.
+        const moving = !!(e.vel && (Math.hypot(e.vel.x, e.vel.z) > 2.2 || Math.abs(e.vel.y) > 2.5));
+        const close = d <= hearR * 0.5 && moving;
+        const grudge = e === this.lastAttacker && now - this.lastHurtTime < 2.6 && d <= hearR * 2.4;
+        const remembered = e === prev && prevInMemory;
+        if (!seen && !noisy && !close && !grudge && !remembered) continue;
+        let score;
+        if (seen) score = d * (0.64 - 0.10 * tr.aggro) - 10 - (tr.aggro - 1) * 4;
+        else score = d * 0.95 + 6 - (tr.aggro - 1) * 2;
         if (e.spawnProtect > 0) score += 13;
-        if (e === prev) score -= forceNew ? 0 : 3.5;
+        if (e === prev) score -= forceNew ? 0 : 3.5 * tr.focus;
         if (e.isPlayer) score -= 2.0;
+        if (grudge) score -= 5.5;
         score += Math.random() * 1.5;
         if (score < bestScore) { bestScore = score; best = e; }
       }
       if (best && best !== prev) {
         this.target = best;
-        this.reaction = diff.reaction * U.rand(0.85, 1.25);
+        this.reaction = diff.reaction * U.rand(0.85, 1.25) * tr.reaction;
         this.repathTimer = Math.min(this.repathTimer, 0.15);
         this.weaponTimer = Math.min(this.weaponTimer, 0.15);
         this.goalTimer = Math.min(this.goalTimer, 0.4);
+        // Initial hint: investigate where the target is right now. refreshTarget refines this
+        // to "last seen" when the target is only heard or remembered.
+        this.lastSeenTime = now;
+        this.lastSeenPos.copy(best.pos);
       } else if (best) {
         this.target = best;
-      } else if (!prev || !prev.alive) {
+      } else if (!prevInMemory) {
         this.target = null;
       }
     }
@@ -506,13 +609,36 @@
       const dx = tp.x - eye.x, dy = tp.y - eye.y, dz = tp.z - eye.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       this.targetDist = d;
-      this.targetVisible = d <= diff.viewRange * 1.3 && game.arena.hasLineOfSight(eye, tp);
+      const viewR = diff.viewRange * 1.3;
+      let visible = false;
+      if (d <= viewR) {
+        const halfFov = ((diff.fovDeg || 118) * Math.PI) / 360;
+        visible = Math.abs(U.angleDelta(this.yaw, Math.atan2(-dx, -dz))) <= halfFov && game.arena.hasLineOfSight(eye, tp);
+      }
+      if (visible) {
+        // Re-acquiring a target costs a reaction beat too – flanking actually works.
+        if (!this.targetVisible) {
+          this.reaction = Math.max(this.reaction, diff.reaction * U.rand(0.75, 1.1) * this.traits.reaction);
+        }
+        this.targetVisible = true;
+        this.lastSeenTime = game.time;
+        this.lastSeenPos.copy(e.pos);
+      } else {
+        this.targetVisible = false;
+        if (game.time - this.lastSeenTime > (diff.memory || 2.2)) {
+          this.target = null;
+          this.targetVisible = false;
+          this.targetDist = 999;
+        }
+      }
     }
 
     _reliableWeapon() {
+      const game = this.game;
       for (const id of WEAPON_ORDER) {
         if (id === 'mg' || !this.weapons[id]) continue;
         const def = RA.WEAPONS[id];
+        if (game && game.hasAmmo && game.hasAmmo(this, id)) return true;
         if ((this.ammo[def.ammo] || 0) > 0) return true;
       }
       return false;
@@ -559,11 +685,15 @@
             break;
           default: break;
         }
+        // Personal favourites nudge the choice; focus decides how sticky the current gun is.
+        if (this.traits.weaponBias) s += this.traits.weaponBias[id] || 0;
         s += Math.random() * 0.7;
-        if (id === this.currentWeapon) s += 1.0;
+        if (id === this.currentWeapon) s += this.traits.focus;
         if (s > bestScore) { bestScore = s; best = id; }
       }
-      if (!best) best = 'mg';
+      // If nothing has ammo left, keep the current (empty) weapon. Falling back to 'mg'
+      // here used to hand bots a free machine gun in layouts that do not include it.
+      if (!best) return;
       if (best !== this.currentWeapon) {
         this.lastWeapon = this.currentWeapon;
         this.currentWeapon = best;
@@ -579,10 +709,39 @@
     _setItemGoal(item, ttl) {
       this.goalItem = item;
       this.goalType = 'item';
+      this.goalZone = null;
       this.goalNode = this.game ? this.game.arena.nav.nearestNodeToItem(item) : -1;
       this.goalTimer = ttl;
       this.repathTimer = 0;
       this.path = [];
+    }
+
+    // Pick the Domination zone that helps the team most right now: prefer unfinished
+    // captures and contested zones, then enemy/neutral zones, and defend a threatened one.
+    _chooseZone(game) {
+      const zones = game.zones;
+      if (!zones || !zones.length) return null;
+      const my = this.team;
+      let best = null, bestScore = Infinity;
+      for (const z of zones) {
+        const d = Math.hypot(z.x - this.pos.x, z.z - this.pos.z);
+        let s = d;
+        if (z.owner !== my) s -= 11;
+        if (z.owner === 1 - my) s -= 4;
+        if (z.progress > 0.02 && z.owner !== my) s -= 7 * z.progress;
+        if (z.contested && z.owner === my) s -= 8;
+        if (z.contested && z.owner !== my) s -= 6;
+        if (z.owner === my && !z.contested) s += 9;
+        s += Math.random() * 4;
+        if (s < bestScore) { bestScore = s; best = z; }
+      }
+      return best;
+    }
+
+    _inZone(z) {
+      if (!z) return false;
+      const dx = this.pos.x - z.x, dz = this.pos.z - z.z;
+      return dx * dx + dz * dz <= z.r * z.r && Math.abs(this.pos.y - z.y) <= RA.ZONE_VY;
     }
 
     chooseGoal(game, diff) {
@@ -591,23 +750,54 @@
       const itemDist = (it) => Math.hypot(it.pos.x - this.pos.x, it.pos.z - this.pos.z) + Math.abs(it.pos.y - this.pos.y) * 2.5;
       const reliable = this._reliableWeapon();
       const hasTarget = !!(this.target && this.target.alive);
+      const tr = this.traits;
 
       // 1. heal when hurt
-      if (this.health < 56 || (this.health < 84 && !this.targetVisible)) {
+      if (this.health < 56 * tr.caution || (this.health < 84 * tr.caution && !this.targetVisible)) {
         let best = null, bs = Infinity;
         for (const it of items) {
           if (!it.active || it.def.kind !== 'health') continue;
-          let s = itemDist(it) - (it.type === 'health_mega' ? 8 : 0) - (it === this.goalItem ? 4 : 0) + Math.random() * 3;
+          let s = itemDist(it) - (it.type === 'health_mega' ? 8 * tr.loot : 0) - (it === this.goalItem ? 4 : 0) + Math.random() * 3;
           if (s < bs) { bs = s; best = it; }
         }
         if (best) { this._setItemGoal(best, 3.5 + Math.random() * 1.5); return; }
       }
+      // 2. Domination: the objective comes first. Bots only detour for gear when they need
+      //    it and a pickup is close by – or now and then – so they keep contesting zones
+      //    instead of spending the whole match chasing armor and weapons.
+      const dom = game.settings.mode === 'dom' && game.zones && game.zones.length > 0;
+      if (dom) {
+        const needsArmor = this.armor < 34 * tr.loot;
+        const needsGun = !reliable;
+        let detour = false;
+        if (needsArmor || needsGun) {
+          detour = Math.random() < 0.35 || items.some((it) => {
+            if (!it.active) return false;
+            if (it.def.kind === 'armor' && needsArmor) return itemDist(it) < 16;
+            if (it.def.kind === 'weapon' && needsGun && !this.weapons[it.def.weapon]) return itemDist(it) < 16;
+            return false;
+          });
+        }
+        if (!detour) {
+          const zone = this._chooseZone(game);
+          if (zone) {
+            this.goalType = 'zone';
+            this.goalItem = null;
+            this.goalZone = zone;
+            this.goalNode = nav.nearestNode(zone.x, zone.y, zone.z);
+            this.goalTimer = 1.2 + Math.random() * 0.8;
+            this.repathTimer = 0;
+            this.path = [];
+            return;
+          }
+        }
+      }
       // 2. grab armor when naked
-      if (this.armor < 34) {
+      if (this.armor < 34 * tr.loot) {
         let best = null, bs = Infinity;
         for (const it of items) {
           if (!it.active || it.def.kind !== 'armor') continue;
-          const s = itemDist(it) - (it.type === 'armor_heavy' ? 4 : 0) + Math.random() * 3;
+          const s = itemDist(it) - (it.type === 'armor_heavy' ? 4 * tr.loot : 0) + Math.random() * 3;
           if (s < bs) { bs = s; best = it; }
         }
         if (best) { this._setItemGoal(best, 4 + Math.random() * 1.5); return; }
@@ -619,14 +809,28 @@
           if (!it.active || it.def.kind !== 'weapon') continue;
           const w = it.def.weapon;
           if (this.weapons[w]) continue;
-          let s = itemDist(it) - (w === 'rocket' || w === 'rail' ? 5 : 2) + Math.random() * 4;
+          let s = itemDist(it) - (w === 'rocket' || w === 'rail' ? 5 : 2) - (tr.weaponBias[w] || 0) * 2.5 + Math.random() * 4;
           if (s < bs) { bs = s; best = it; }
         }
         if (best) { this._setItemGoal(best, 5 + Math.random() * 1.5); return; }
       }
+      // 3b. Domination objective: take or defend a zone (before optional pickups).
+      if (game.settings.mode === 'dom' && game.zones && game.zones.length) {
+        const zone = this._chooseZone(game);
+        if (zone) {
+          this.goalType = 'zone';
+          this.goalItem = null;
+          this.goalZone = zone;
+          this.goalNode = nav.nearestNode(zone.x, zone.y, zone.z);
+          this.goalTimer = 1.2 + Math.random() * 0.8;
+          this.repathTimer = 0;
+          this.path = [];
+          return;
+        }
+      }
       // 4. opportunistic pickups when not actively fighting
-      const allowItems = !this.targetVisible || this.health < 46;
-      if (allowItems && (!hasTarget || Math.random() < 0.7)) {
+      const allowItems = !this.targetVisible || this.health < 46 * tr.caution;
+      if (allowItems && (!hasTarget || Math.random() < Math.min(0.95, 0.7 * tr.loot))) {
         let best = null, bs = Infinity;
         for (const it of items) {
           if (!it.active) continue;
@@ -635,7 +839,7 @@
             const w = it.def.weapon, at = RA.WEAPONS[w].ammo;
             const owned = this.weapons[w];
             const am = this.ammo[at] || 0;
-            if (!owned) s -= (w === 'rocket' || w === 'rail' ? 9 : 5);
+            if (!owned) s -= (w === 'rocket' || w === 'rail' ? 9 : 5) + (tr.weaponBias[w] || 0) * 2.5;
             else if (am < 8) s -= 3;
             else s += 14;
           } else if (it.def.kind === 'ammo') {
@@ -662,7 +866,12 @@
       if (hasTarget) {
         this.goalType = 'hunt';
         this.goalItem = null;
-        this.goalNode = nav.nearestNode(this.target.pos.x, this.target.pos.y, this.target.pos.z);
+        this.goalZone = null;
+        // Hunt where the target was last seen/heard – not its true position behind a wall.
+        const hx = this.targetVisible ? this.target.pos.x : this.lastSeenPos.x;
+        const hy = this.targetVisible ? this.target.pos.y : this.lastSeenPos.y;
+        const hz = this.targetVisible ? this.target.pos.z : this.lastSeenPos.z;
+        this.goalNode = nav.nearestNode(hx, hy, hz);
         this.goalTimer = 1.1 + Math.random() * 0.6;
         this.repathTimer = 0;
         this.path = [];
@@ -682,6 +891,7 @@
       }
       this.goalType = 'roam';
       this.goalItem = null;
+      this.goalZone = null;
       this.goalNode = goal;
       this.goalTimer = 3 + Math.random() * 2;
       this.repathTimer = 0;
@@ -695,8 +905,9 @@
         if (this.burstCooldown > 0) { this.fireCooldown = 0.05; return; }
         this.burstLeft = U.randInt(4, 9);
       }
+      this.shots++;
       const tgtSpeed = this.target ? Math.hypot(this.target.vel.x, this.target.vel.y, this.target.vel.z) : 0;
-      let err = diff.aimError * (0.55 + Math.random() * 0.8) * (1 + Math.min(1, tgtSpeed / 13) * 0.25);
+      let err = diff.aimError * this.traits.aim * (0.55 + Math.random() * 0.8) * (1 + Math.min(1, tgtSpeed / 13) * 0.25);
       if (id === 'rail') err *= 1.12;
       if (wdef.kind === 'projectile') err *= 0.7;
       if (wdef.kind === 'beam') {

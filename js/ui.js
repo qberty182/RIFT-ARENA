@@ -5,6 +5,9 @@
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.round(n).toString();
+  const hasNumber = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  const psBlock = (label, value, tone) =>
+    '<div class="ps"><span>' + label + '</span><b' + (tone ? ' class="' + tone + '"' : '') + '>' + value + '</b></div>';
 
   class UI {
     constructor(game) {
@@ -14,14 +17,21 @@
       this._annTimer = 0;
       this._shieldOn = false;
       this._zoomOn = false;
+      this._zoomId = null;
+      this._speedFx = -1;
       this._hintTimer = 0;
+      this._openModal = null;
+      this._modalReturn = null;
+      this._scoreSig = '';
+      this._scoreRowsSig = '';
+      this._objSig = '';
       this._capture();
       this._bind();
     }
 
     _capture() {
       const ids = [
-        'hud', 'zoom-overlay', 'hurt-vignette', 'crosshair', 'hitmarker', 'damage-indicator', 'killfeed', 'pickup-feed',
+        'hud', 'zoom-overlay', 'hurt-vignette', 'kill-flash', 'speed-lines', 'crosshair', 'hitmarker', 'damage-indicator', 'killfeed', 'pickup-feed',
         'center-announce', 'announce-main', 'announce-sub', 'spawn-shield', 'spawn-shield-time', 'low-ammo',
         'health-value', 'armor-value', 'health-bar', 'armor-bar', 'weapon-slot-label', 'weapon-kind', 'weapon-name',
         'ammo-count', 'ammo-type', 'weapon-slots', 'hud-timer', 'hud-fraglimit', 'hud-miniboard', 'scoreboard',
@@ -29,7 +39,11 @@
         'respawn-fill', 'fps-counter', 'hud-hint', 'menu', 'pause', 'end', 'settings-modal', 'howto-modal', 'loading',
         'btn-play', 'btn-howto', 'btn-settings', 'btn-resume', 'btn-pause-settings', 'btn-restart', 'btn-pause-menu',
         'btn-again', 'btn-end-menu', 'pause-stats', 'end-title', 'end-sub', 'end-eyebrow', 'end-card', 'end-body',
+        'end-recap',
+        'hud-mode-name', 'hud-mode-sub-label', 'hud-objective', 'obj-scores', 'obj-zones',
+        'score-mode', 'score-limit-label',
         'set-sensitivity', 'out-sensitivity', 'set-fov', 'out-fov', 'set-volume', 'out-volume',
+        'set-music', 'out-music', 'set-music-choice', 'setup-limit-label', 'setup-foot',
         'menu-eyebrow', 'menu-blurb', 'map-note',
       ];
       for (const id of ids) this.el[id] = $(id);
@@ -54,10 +68,10 @@
       const hover = (node) => { if (node) node.addEventListener('mouseenter', () => g.sfxUi('uiHover')); };
 
       click(el['btn-play'], () => g.startMatch());
-      click(el['btn-howto'], () => this.openModal('howto-modal'));
-      click(el['btn-settings'], () => this.openModal('settings-modal'));
+      click(el['btn-howto'], (e) => this.openModal('howto-modal', e.currentTarget));
+      click(el['btn-settings'], (e) => this.openModal('settings-modal', e.currentTarget));
       click(el['btn-resume'], () => g.resume());
-      click(el['btn-pause-settings'], () => this.openModal('settings-modal'));
+      click(el['btn-pause-settings'], (e) => this.openModal('settings-modal', e.currentTarget));
       click(el['btn-restart'], () => g.startMatch());
       click(el['btn-pause-menu'], () => g.toMenu());
       click(el['btn-again'], () => g.startMatch());
@@ -70,6 +84,24 @@
       });
       [el['settings-modal'], el['howto-modal']].forEach((m) => {
         m.addEventListener('mousedown', (e) => { if (e.target === m) this.closeModal(m.id); });
+      });
+
+      // Keep keyboard focus inside an open dialog; the menu/pause screens stay in the DOM behind it.
+      document.addEventListener('keydown', (e) => {
+        if ((e.key !== 'Tab' && e.code !== 'Tab') || !this._openModal) return;
+        const modal = this.el[this._openModal];
+        if (!modal) return;
+        const items = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
+          .filter((n) => !n.disabled);
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        const current = document.activeElement;
+        const inside = modal.contains(current);
+        if (e.shiftKey) {
+          if (!inside || current === first) { e.preventDefault(); last.focus(); }
+        } else if (!inside || current === last) {
+          e.preventDefault(); first.focus();
+        }
       });
 
       // segmented controls
@@ -101,6 +133,18 @@
       bindRange(el['set-sensitivity'], el['out-sensitivity'], 'sensitivity', (v) => v.toFixed(2));
       bindRange(el['set-fov'], el['out-fov'], 'fov', (v) => Math.round(v) + '°');
       bindRange(el['set-volume'], el['out-volume'], 'volume', (v) => Math.round(v) + '%', (v) => v / 100);
+      bindRange(el['set-music'], el['out-music'], 'musicVolume', (v) => Math.round(v) + '%', (v) => v / 100);
+
+      // soundtrack selector (populated from RA.MUSIC_CHOICES)
+      const musicSel = el['set-music-choice'];
+      if (musicSel) {
+        musicSel.innerHTML = (RA.MUSIC_CHOICES || []).map((c) => '<option value="' + c.id + '">' + c.label + '</option>').join('');
+        musicSel.addEventListener('change', () => {
+          g.changeSetting('musicChoice', musicSel.value);
+          this.syncSettings(g.settings);
+          g.sfxUi('uiClick');
+        });
+      }
     }
 
     _rangeFill(input) {
@@ -117,6 +161,7 @@
             const bv = b.dataset.value;
             const match = typeof value === 'boolean' ? (bv === 'true') === value : bv === String(value);
             b.classList.toggle('active', match);
+            b.setAttribute('aria-pressed', match ? 'true' : 'false');
           });
         });
       };
@@ -126,6 +171,8 @@
       mark('quality', s.quality);
       mark('showFps', !!s.showFps);
       mark('map', s.map);
+      mark('mode', s.mode);
+      mark('loadout', s.loadout);
 
       const set = (input, out, value, format) => {
         input.value = value;
@@ -135,21 +182,51 @@
       set(this.el['set-sensitivity'], this.el['out-sensitivity'], s.sensitivity, (v) => v.toFixed(2));
       set(this.el['set-fov'], this.el['out-fov'], s.fov, (v) => Math.round(v) + '°');
       set(this.el['set-volume'], this.el['out-volume'], s.volume * 100, (v) => Math.round(v) + '%');
+      set(this.el['set-music'], this.el['out-music'], (s.musicVolume === undefined ? 0.55 : s.musicVolume) * 100, (v) => Math.round(v) + '%');
+      if (this.el['set-music-choice']) {
+        const want = s.musicChoice || 'auto';
+        this.el['set-music-choice'].value = Array.from(this.el['set-music-choice'].options).some((o) => o.value === want) ? want : 'auto';
+      }
 
-      if (this.el['hud-fraglimit']) this.el['hud-fraglimit'].textContent = s.fragLimit;
-      if (this.el['score-fraglimit']) this.el['score-fraglimit'].textContent = s.fragLimit;
       this._cache.fpsOn = s.showFps;
       if (!s.showFps) this.el['fps-counter'].classList.add('hidden');
+      this.syncModeLabels(s);
       this.syncMap();
+    }
+
+    // Mode-dependent menu/HUD text: goal label, goal limit (frag / score) and rules footer.
+    syncModeLabels(s) {
+      const mode = (RA.MODES && RA.MODES[s.mode]) || (RA.MODES && RA.MODES.dm) || { name: 'DEATHMATCH', goalLabel: 'FRAG-GRÄNS', goalScale: 1, foot: '' };
+      const limit = s.fragLimit * (mode.goalScale || 1);
+      const el = this.el;
+      const setText = (node, val) => { if (node) node.textContent = val; };
+      setText(el['hud-mode-name'], mode.name);
+      setText(el['hud-mode-sub-label'], mode.goalLabel);
+      setText(el['hud-fraglimit'], String(limit));
+      setText(el['score-mode'], mode.name);
+      setText(el['score-limit-label'], mode.goalLabel);
+      setText(el['score-fraglimit'], String(limit));
+      setText(el['setup-limit-label'], mode.goalLabel);
+      if (el['setup-foot']) el['setup-foot'].innerHTML = (mode.foot || '').replace('MATCHTID 10:00', 'MATCHTID <b>10:00</b>');
+      if (this.segmented.fragLimit) {
+        this.segmented.fragLimit.forEach((seg) => {
+          seg.querySelectorAll('button[data-value]').forEach((b) => {
+            const base = parseInt(b.dataset.value, 10);
+            b.textContent = String(base * (mode.goalScale || 1));
+          });
+        });
+      }
     }
 
     // Refresh map branding, selection and whether the map switch is available.
     syncMap() {
       const g = this.game, s = g.settings, el = this.el;
       const def = RA.MAPS && RA.MAPS[s.map];
+      const mode = (RA.MODES && RA.MODES[s.mode]) || null;
       if (def) {
-        if (el['menu-eyebrow']) el['menu-eyebrow'].innerHTML = '<span class="eyebrow-line"></span> ' + def.eyebrow;
-        if (el['menu-blurb']) el['menu-blurb'].textContent = def.blurb;
+        const sector = def.sector || def.eyebrow || '';
+        if (el['menu-eyebrow']) el['menu-eyebrow'].innerHTML = '<span class="eyebrow-line"></span> ' + sector + (mode ? ' // ' + mode.eyebrow : '');
+        if (el['menu-blurb']) el['menu-blurb'].textContent = def.blurb + (mode && mode.desc ? ' ' + mode.desc : '');
       }
       const canSwitch = g.state === 'menu';
       if (this.segmented.map) {
@@ -157,22 +234,43 @@
           seg.classList.toggle('is-locked', !canSwitch);
           seg.querySelectorAll('button').forEach((b) => {
             b.disabled = !canSwitch;
-            b.classList.toggle('active', b.dataset.value === s.map);
+            const active = b.dataset.value === s.map;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
         });
       }
       if (el['map-note']) el['map-note'].textContent = canSwitch ? 'Byts direkt – sparas automatiskt' : 'Kan bara bytas i huvudmenyn';
     }
 
-    openModal(id) {
-      this.el[id].classList.remove('hidden');
+    openModal(id, opener) {
+      const modal = this.el[id];
+      if (!modal) return;
+      // Remember who opened the dialog so focus can return there when it closes.
+      const active = document.activeElement;
+      const from = opener && typeof opener.focus === 'function' ? opener : active;
+      if (!this._openModal) this._modalReturn = from && from !== document.body && !modal.contains(from) ? from : null;
+      modal.classList.remove('hidden');
       this._openModal = id;
       if (id === 'settings-modal') this.syncMap();
+      const target = modal.querySelector('.modal-close') || modal.querySelector('button');
+      if (target) target.focus();
     }
 
     closeModal(id) {
-      this.el[id].classList.add('hidden');
-      if (this._openModal === id) this._openModal = null;
+      const modal = this.el[id];
+      if (!modal) return;
+      modal.classList.add('hidden');
+      if (this._openModal === id) {
+        this._openModal = null;
+        this._restoreModalFocus();
+      }
+    }
+
+    _restoreModalFocus() {
+      const target = this._modalReturn;
+      this._modalReturn = null;
+      if (target && target.isConnected && !target.closest('.hidden') && typeof target.focus === 'function') target.focus();
     }
 
     anyModalOpen() {
@@ -180,9 +278,12 @@
     }
 
     closeAllModals() {
+      const wasOpen = this.anyModalOpen();
       this.el['settings-modal'].classList.add('hidden');
       this.el['howto-modal'].classList.add('hidden');
       this._openModal = null;
+      if (wasOpen) this._restoreModalFocus();
+      else this._modalReturn = null;
     }
 
     hideLoading() {
@@ -199,6 +300,7 @@
       this.closeAllModals();
       this.setHud(false);
       this.setZoom(false);
+      this.updateObjective(null);
       this.syncMap();
     }
 
@@ -213,14 +315,49 @@
         clearTimeout(this._hintTimer);
         this._hintTimer = setTimeout(() => this.el['hud-hint'].classList.add('fade'), 14000);
         this._cache = {};
+        this._scoreSig = '';
+        this._scoreRowsSig = '';
+        this._objSig = '';
       }
     }
 
-    setZoom(on) {
-      if (this._zoomOn === on) return;
+    setZoom(on, wdef) {
+      const id = on && wdef ? wdef.id : null;
+      if (this._zoomOn === on && this._zoomId === id) return;
       this._zoomOn = on;
-      this.el['zoom-overlay'].classList.toggle('on', on);
+      this._zoomId = id;
+      const ov = this.el['zoom-overlay'];
+      ov.classList.toggle('on', on);
+      ov.classList.toggle('rail', on && id === 'rail');
+      ov.classList.toggle('lite', on && id !== 'rail');
+      if (on && wdef) {
+        const base = this.game.settings.fov || 100;
+        const mult = base / (wdef.zoomFov || base);
+        const readout = ov.querySelector('.scope-readout');
+        if (readout) readout.textContent = (wdef.short || wdef.id).toUpperCase() + ' // OPTIK ' + mult.toFixed(1).replace('.', ',') + 'x';
+      }
       this.el.crosshair.classList.toggle('zoom', on);
+    }
+
+    // Screen-space kill celebration: a short warm flash on every frag, a stronger golden
+    // burst for streak / multi-kill awards.
+    killFlash(kind) {
+      const el = this.el['kill-flash'];
+      if (!el) return;
+      el.className = '';
+      void el.offsetWidth;
+      el.className = kind === 'streak' ? 'streak' : 'kill';
+    }
+
+    // Radial speed lines and FOV kick when the player is launched / flying fast.
+    setSpeedFx(k) {
+      const el = this.el['speed-lines'];
+      if (!el) return;
+      const v = Math.round(Math.max(0, Math.min(1, k)) * 100) / 100;
+      if (v === this._speedFx) return;
+      this._speedFx = v;
+      el.style.opacity = v > 0.01 ? String(v) : '0';
+      el.classList.toggle('on', v > 0.02);
     }
 
     // ------------------------------------------------------------- per-frame HUD
@@ -254,7 +391,7 @@
       setText('wkind', el['weapon-kind'], d.weaponKind);
       const ammoStr = d.ammoInfinite ? '∞' : String(d.ammo);
       setText('ammo', el['ammo-count'], ammoStr);
-      setText('ammotype', el['ammo-type'], d.weapon.ammo ? RA.AMMO[d.weapon.ammo].name.toUpperCase() : 'OÄNDLIGT');
+      setText('ammotype', el['ammo-type'], d.weapon.ammo ? (d.ammoInfinite ? 'OÄNDLIGT' : RA.AMMO[d.weapon.ammo].name.toUpperCase()) : 'OÄNDLIGT');
       const low = !d.ammoInfinite && d.ammo <= 5;
       if (c.ammoLow !== low) { c.ammoLow = low; el['ammo-count'].classList.toggle('low', low); }
       if (c.weaponId !== d.weapon.id) {
@@ -323,6 +460,44 @@
           '<span class="mr-frags">' + r.frags + '</span></div>';
       }
       box.innerHTML = html;
+    }
+
+    // Team scores and (in Domination) the three capture-zone chips with progress bars.
+    updateObjective(info) {
+      const box = this.el['hud-objective'];
+      if (!box) return;
+      if (!info) {
+        if (this._objSig !== 'off') { this._objSig = 'off'; box.classList.add('hidden'); }
+        return;
+      }
+      const zs = info.zones || null;
+      const sig = info.mode + '|' + info.scores.join(',') + '|' + info.limit + '|' + (zs
+        ? zs.map((z) => z.id + ':' + z.owner + ':' + Math.round(z.progress * 50) + ':' + (z.contested ? 1 : 0) + ':' + (z.capturing === undefined ? -1 : z.capturing)).join(',')
+        : '');
+      if (this._objSig === sig) return;
+      this._objSig = sig;
+      box.classList.remove('hidden');
+      this.el['obj-scores'].innerHTML =
+        '<span class="obj-team blue"><i>BLÅ</i><b>' + info.scores[0] + '</b></span>' +
+        '<span class="obj-sep">–</span>' +
+        '<span class="obj-team red"><i>RÖD</i><b>' + info.scores[1] + '</b></span>' +
+        '<span class="obj-goal">MÅL ' + info.limit + '</span>';
+      if (zs && zs.length) {
+        let h = '';
+        for (const z of zs) {
+          const owner = z.owner === 0 ? 'blue' : z.owner === 1 ? 'red' : 'neutral';
+          const cap = z.capturing === 0 || z.capturing === 1 ? ' cap-' + (z.capturing === 0 ? 'blue' : 'red') : '';
+          const pct = Math.round(Math.max(0, Math.min(1, z.progress)) * 100);
+          h += '<span class="zone-chip ' + owner + cap + (z.contested ? ' contested' : '') + '">' +
+            '<b>' + z.id + '</b><em>' + z.name + '</em>' +
+            '<i class="zone-bar"><u style="width:' + pct + '%"></u></i></span>';
+        }
+        this.el['obj-zones'].innerHTML = h;
+        this.el['obj-zones'].classList.remove('hidden');
+      } else {
+        this.el['obj-zones'].innerHTML = '';
+        this.el['obj-zones'].classList.add('hidden');
+      }
     }
 
     setFps(fps) {
@@ -406,19 +581,34 @@
     // ------------------------------------------------------------- scoreboard
     _rowHtml(r, idx, playerId) {
       const kd = r.deaths > 0 ? (r.frags / r.deaths).toFixed(2) : r.frags.toFixed(2);
-      const cls = 'score-row' + (r.id === playerId ? ' you' : '') + (idx === 0 ? ' leader' : '');
+      const team = (r.team === 0 || r.team === 1) ? RA.TEAMS[r.team] : null;
+      const cls = 'score-row' + (r.id === playerId ? ' you' : '') + (idx === 0 ? ' leader' : '') + (team ? ' team-' + r.team : '');
+      let sub;
+      if (r.isPlayer) sub = 'SPELARE' + (team ? ' · ' + team.name : '');
+      else if (team) sub = 'BOT ' + (r.role || String(r.title || '').toUpperCase()) + ' · ' + team.name;
+      else sub = 'BOT ' + String(r.title || '').toUpperCase() + (r.role ? ' · ' + r.role : '');
       return '<div class="' + cls + '" style="animation-delay:' + (idx * 0.035) + 's">' +
         '<span class="col-rank">' + String(idx + 1).padStart(2, '0') + '</span>' +
         '<span class="col-name"><span class="nm"><i style="background:' + r.css + ';box-shadow:0 0 8px ' + r.css + '"></i>' + r.name +
-        '<small>' + (r.isPlayer ? 'SPELARE' : 'BOT ' + r.title.toUpperCase()) + '</small></span></span>' +
+        '<small>' + sub + '</small></span></span>' +
         '<span class="col-frags">' + r.frags + '</span>' +
         '<span class="col-deaths">' + r.deaths + '</span>' +
         '<span class="col-kd">' + kd + '</span></div>';
     }
 
     updateScoreboard(rows, playerId, timeLeft, fragLimit) {
-      this.el['score-body'].innerHTML = rows.map((r, i) => this._rowHtml(r, i, playerId)).join('');
-      this.el['score-time'].textContent = RA.formatTime(timeLeft);
+      // The clock (and frag limit) tick while Tab is held; only rewrite the rows when the
+      // standings actually change so the rowIn animation is not restarted every 0.22 s.
+      const timeStr = RA.formatTime(timeLeft);
+      const rowsSig = String(playerId) + '|' + rows.map((r) => r.id + ':' + r.frags + ':' + r.deaths + ':' + (r.role || '') + ':' + (r.team === undefined || r.team === null ? '' : r.team)).join('|');
+      const sig = rowsSig + '|' + timeStr + '|' + fragLimit;
+      if (this._scoreSig === sig) return;
+      this._scoreSig = sig;
+      if (this._scoreRowsSig !== rowsSig) {
+        this._scoreRowsSig = rowsSig;
+        this.el['score-body'].innerHTML = rows.map((r, i) => this._rowHtml(r, i, playerId)).join('');
+      }
+      this.el['score-time'].textContent = timeStr;
       this.el['score-fraglimit'].textContent = fragLimit;
     }
 
@@ -429,15 +619,28 @@
     // ------------------------------------------------------------- pause / death / end
     showPause(on) {
       this.el.pause.classList.toggle('hidden', !on);
-      if (!on) this.closeAllModals();
+      if (!on) {
+        if (this.el.pause.contains(document.activeElement)) document.activeElement.blur();
+        this.closeAllModals();
+        return;
+      }
+      // Move keyboard focus into the dialog so Tab/Enter work directly on the pause actions.
+      if (!this.el.pause.contains(document.activeElement)) {
+        const first = this.el['btn-resume'];
+        if (first) first.focus();
+      }
     }
 
     fillPauseStats(stats) {
-      this.el['pause-stats'].innerHTML =
-        '<div class="ps"><span>DIN PLACERING</span><b class="cy">#' + stats.rank + '</b></div>' +
-        '<div class="ps"><span>FRAGS</span><b class="or">' + stats.frags + '</b></div>' +
-        '<div class="ps"><span>DÖDSFALL</span><b>' + stats.deaths + '</b></div>' +
-        '<div class="ps"><span>TID KVAR</span><b>' + stats.timeStr + '</b></div>';
+      let html =
+        psBlock('DIN PLACERING', '#' + stats.rank, 'cy') +
+        psBlock('FRAGS', stats.frags, 'or') +
+        psBlock('DÖDSFALL', stats.deaths);
+      if (hasNumber(stats.accuracy)) html += psBlock('TRÄFFSÄKERHET', Math.round(Number(stats.accuracy)) + ' %');
+      if (hasNumber(stats.damage)) html += psBlock('SKADA', fmt(Number(stats.damage)), 'or');
+      if (stats.teamText) html += psBlock('LAGSTÄLLNING', stats.teamText);
+      html += psBlock('TID KVAR', stats.timeStr);
+      this.el['pause-stats'].innerHTML = html;
     }
 
     showDeath(on, data) {
@@ -462,15 +665,36 @@
 
     showEnd(data) {
       const card = this.el['end-card'];
-      card.classList.toggle('win', data.win);
-      card.classList.toggle('lose', !data.win);
-      this.el['end-title'].textContent = data.win ? 'DU VANN!' : 'DU FÖRLORADE';
-      this.el['end-eyebrow'].textContent = data.reason === 'time' ? '// TIDEN ÄR UTE' : '// FRAG-GRÄNSEN NÅDD';
-      this.el['end-sub'].innerHTML = 'Placering <b>#' + data.rank + '</b> av <b>' + data.total + '</b> · <b>' + data.frags + '</b> frags · <b>' + data.deaths + '</b> dödsfall · speltid <b>' + data.duration + '</b>';
+      const draw = !!data.draw;
+      card.classList.toggle('win', !!data.win && !draw);
+      card.classList.toggle('lose', !data.win && !draw);
+      card.classList.toggle('draw', draw);
+      this.el['end-title'].textContent = draw ? 'OAVGJORT' : data.win ? 'DU VANN!' : 'DU FÖRLORADE';
+      this.el['end-eyebrow'].textContent = data.reason === 'time' ? '// TIDEN ÄR UTE' : data.reason === 'score' ? '// POÄNGGRÄNSEN NÅDD' : '// FRAG-GRÄNSEN NÅDD';
+      if (data.teams && data.teamScores) {
+        const lead = draw ? 'Oavgjort · ' : 'Placering <b>#' + data.rank + '</b> av <b>' + data.total + '</b> lag · ';
+        this.el['end-sub'].innerHTML = lead + 'Lag Blå <b>' + data.teamScores[0] + '</b> – <b>' + data.teamScores[1] + '</b> Lag Röd · speltid <b>' + data.duration + '</b>';
+      } else {
+        this.el['end-sub'].innerHTML = 'Placering <b>#' + data.rank + '</b> av <b>' + data.total + '</b> · <b>' + data.frags + '</b> frags · <b>' + data.deaths + '</b> dödsfall · speltid <b>' + data.duration + '</b>';
+      }
+      const recap = [];
+      if (hasNumber(data.accuracy)) recap.push(['TRÄFFSÄKERHET', Math.round(Number(data.accuracy)) + ' %', 'cy']);
+      if (hasNumber(data.damage)) recap.push(['SKADA', fmt(Number(data.damage)), 'or']);
+      if (hasNumber(data.bestStreak)) recap.push(['BÄSTA STREAK', fmt(Number(data.bestStreak)), 'or']);
+      if (hasNumber(data.shots)) recap.push(['SKOTT', fmt(Number(data.shots)), '']);
+      this.el['end-recap'].innerHTML = recap.map((c) =>
+        '<div class="rc"><span>' + c[0] + '</span><b' + (c[2] ? ' class="' + c[2] + '"' : '') + '>' + c[1] + '</b></div>'
+      ).join('');
+      this.el['end-recap'].classList.toggle('hidden', !recap.length);
       this.el['end-body'].innerHTML = data.rows.map((r, i) => this._rowHtml(r, i, data.playerId)).join('');
       this.el.pause.classList.add('hidden');
       this.el.end.classList.remove('hidden');
       this.setZoom(false);
+      // Keyboard users land on "SPELA IGEN" instead of the hidden canvas.
+      if (!this.el.end.contains(document.activeElement)) {
+        const first = this.el['btn-again'];
+        if (first) first.focus();
+      }
     }
   }
 

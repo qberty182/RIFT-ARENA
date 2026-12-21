@@ -1210,7 +1210,7 @@
       if (arena.collidesAt(x, y + 0.03, z, 0.47, 1.7)) continue;
       const fh = arena.floorHeightAt(x, z, y + 0.6, 0.05);
       if (fh < y - 0.12) continue;
-      arena.spawnPoints.push({ x, y: y + 0.002, z, yaw: Math.atan2(x, z), node: -1 });
+      arena.spawnPoints.push({ x, y: y + 0.002, z, yaw: arena.pickSpawnYaw(x, y + 0.002, z), node: -1 });
     }
   }
 
