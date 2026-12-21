@@ -341,6 +341,11 @@ kbd {
 .segmented button { height: 30px; padding: 0 12px; font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); border-radius: 2px; transition: background 0.14s, color 0.14s; }
 .segmented button:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
 .segmented button.active { color: #170a03; background: linear-gradient(180deg, #ffa24a, #ff7a2a); box-shadow: 0 0 14px rgba(255, 122, 42, 0.35); }
+.segmented-wide button { padding: 0 16px; }
+.segmented.is-locked { opacity: 0.45; pointer-events: none; }
+.segmented button:disabled { cursor: default; }
+.segmented button:disabled:hover { color: var(--muted); background: transparent; }
+.segmented button:disabled.active:hover { color: #170a03; background: linear-gradient(180deg, #ffa24a, #ff7a2a); }
 
 .menu-foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 20px; margin-top: 26px; border-top: 1px solid rgba(140, 180, 235, 0.12); }
 .foot-controls { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: var(--muted); }

@@ -19,28 +19,59 @@
   }
 
   class Arena {
-    constructor(scene, renderer) {
+    constructor(scene, renderer, mapId) {
       this.scene = scene;
       this.renderer = renderer;
+      this.mapId = mapId === 'jungle' && RA.JungleMap ? 'jungle' : 'rift';
       this.tex = RA.getTextures();
       this.colliders = [];
       this.items = [];
       this.pads = [];
       this.spawnPoints = [];
       this.time = 0;
-      this.anim = { rings: [], pads: [], signs: [] };
+      this.anim = { rings: [], pads: [], signs: [], sway: [] };
+      this.menuCam = { r: 20.5, y: 9.3, yAmp: 1.5, lookY: 3.2, lookAmp: 0.4, fov: 62, speed: 0.052 };
       this.root = new T.Group();
       this.root.name = 'arena';
       scene.add(this.root);
       this._makeMaterials();
-      this.buildSky();
-      this.buildLights();
-      this.buildArena();
-      this.buildJumpPads();
-      this.buildItems();
-      this.buildSpawnPoints();
-      RA.buildNavigation(this);
-      this.buildDust();
+      if (this.mapId === 'jungle') {
+        RA.JungleMap.build(this);
+        RA.JungleMap.buildNavigation(this);
+      } else {
+        scene.fog = null;
+        this.buildSky();
+        this.buildLights();
+        this.buildArena();
+        this.buildJumpPads();
+        this.buildItems();
+        this.buildSpawnPoints();
+        RA.buildNavigation(this);
+        this.buildDust();
+      }
+    }
+
+    dispose() {
+      if (!this.root) return;
+      if (this.scene) {
+        this.scene.remove(this.root);
+        if (this.scene.fog) this.scene.fog = null;
+      }
+      this.root.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of mats) {
+          if (!m) continue;
+          // Shared textures from RA.getTextures() stay cached; only material programs are released.
+          if (m.dispose) m.dispose();
+        }
+      });
+      this.colliders.length = 0;
+      this.items.length = 0;
+      this.pads.length = 0;
+      this.spawnPoints.length = 0;
+      this.anim = { rings: [], pads: [], signs: [], sway: [] };
+      this.root = null;
     }
 
     // ------------------------------------------------------------ materials
@@ -126,7 +157,7 @@
       this.sky = new T.Mesh(skyGeo, skyMat);
       this.sky.renderOrder = -100;
       this.sky.frustumCulled = false;
-      this.scene.add(this.sky);
+      this.root.add(this.sky);
 
       // Ringed gas giant hanging in the north-west sky.
       const planet = new T.Mesh(
@@ -135,26 +166,26 @@
       );
       planet.position.set(-150, 128, -275);
       planet.rotation.z = 0.28;
-      this.scene.add(planet);
+      this.root.add(planet);
       this.planet = planet;
       const ringMat = new T.MeshBasicMaterial({ color: 0xd8b2ff, transparent: true, opacity: 0.32, side: T.DoubleSide, depthWrite: false, fog: false });
       const ring = new T.Mesh(new T.RingGeometry(72, 118, 96, 1), ringMat);
       ring.position.copy(planet.position);
       ring.rotation.set(1.16, 0.18, 0.3);
-      this.scene.add(ring);
+      this.root.add(ring);
       const ring2 = new T.Mesh(new T.RingGeometry(124, 132, 96, 1), new T.MeshBasicMaterial({ color: 0xffb37a, transparent: true, opacity: 0.24, side: T.DoubleSide, depthWrite: false, fog: false }));
       ring2.position.copy(planet.position);
       ring2.rotation.copy(ring.rotation);
-      this.scene.add(ring2);
+      this.root.add(ring2);
       this.moon = new T.Mesh(new T.SphereGeometry(13, 24, 16), new T.MeshBasicMaterial({ color: 0x93a6cc, fog: false }));
       this.moon.position.set(190, 150, -250);
-      this.scene.add(this.moon);
+      this.root.add(this.moon);
     }
 
     // ------------------------------------------------------------ lights
     buildLights() {
       const hemi = new T.HemisphereLight(0x8ea6ff, 0x2a1a16, 0.95);
-      this.scene.add(hemi);
+      this.root.add(hemi);
       const dir = new T.DirectionalLight(0xd2dcff, 2.15);
       dir.position.set(-26, 42, -20);
       dir.target.position.set(0, 0, 0);
@@ -165,8 +196,8 @@
       dir.shadow.camera.near = 4; dir.shadow.camera.far = 110;
       dir.shadow.bias = -0.0005;
       dir.shadow.normalBias = 0.045;
-      this.scene.add(dir);
-      this.scene.add(dir.target);
+      this.root.add(dir);
+      this.root.add(dir.target);
       this.sun = dir;
 
       // Colored key lights: a cold core in the middle and warm industrial corners.
@@ -181,7 +212,7 @@
       for (const p of pts) {
         const l = new T.PointLight(p.c, p.i, p.dist, 1.75);
         l.position.set(p.x, p.y, p.z);
-        this.scene.add(l);
+        this.root.add(l);
         this.pointLights.push(l);
       }
     }
@@ -366,7 +397,7 @@
       const mat = new T.PointsMaterial({ color: 0xa9c8ff, size: 0.055, transparent: true, opacity: 0.5, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true });
       this.dust = new T.Points(geo, mat);
       this.dust.frustumCulled = false;
-      this.scene.add(this.dust);
+      this.root.add(this.dust);
     }
 
     // ------------------------------------------------------------ static mesh helpers
@@ -884,13 +915,24 @@
     update(dt, time) {
       this.time += dt;
       const tt = this.time;
-      this.sky.material.uniforms.uTime.value = tt;
-      this.planet.rotation.y += dt * 0.0045;
-      this.dust.rotation.y += dt * 0.004;
+      if (this.mapId === 'jungle' && RA.JungleMap) RA.JungleMap.update(this, dt, tt);
+      if (this.sky && this.sky.material && this.sky.material.uniforms && this.sky.material.uniforms.uTime) {
+        this.sky.material.uniforms.uTime.value = tt;
+      }
+      if (this.planet) this.planet.rotation.y += dt * 0.0045;
+      if (this.dust) {
+        this.dust.rotation.y += dt * (this.mapId === 'jungle' ? -0.005 : 0.004);
+        if (this.mapId === 'jungle') this.dust.position.y = Math.sin(tt * 0.35) * 0.25;
+      }
       for (const r of this.anim.rings) r.mesh.rotation[r.axis] += r.speed * dt;
+      for (const s of this.anim.sway || []) {
+        s.obj.rotation[s.axis || 'z'] = s.base + Math.sin(tt * s.speed + s.phase) * s.amp;
+      }
       for (const s of this.anim.signs) {
         if (s.sprite) {
-          s.sprite.material.opacity = s.base * (0.82 + 0.18 * Math.sin(tt * 1.8 + s.phase));
+          const sp = s.speed || 1.8;
+          const amp = s.amp === undefined ? 0.18 : s.amp;
+          s.sprite.material.opacity = s.base * ((1 - amp) + amp * Math.sin(tt * sp + s.phase));
         } else if (s.sign) {
           const flick = Math.sin(tt * 0.9 + s.phase) > 0.985 ? 0.72 : 1;
           s.sign.material.opacity = flick;

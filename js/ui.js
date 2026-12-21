@@ -30,6 +30,7 @@
         'btn-play', 'btn-howto', 'btn-settings', 'btn-resume', 'btn-pause-settings', 'btn-restart', 'btn-pause-menu',
         'btn-again', 'btn-end-menu', 'pause-stats', 'end-title', 'end-sub', 'end-eyebrow', 'end-card', 'end-body',
         'set-sensitivity', 'out-sensitivity', 'set-fov', 'out-fov', 'set-volume', 'out-volume',
+        'menu-eyebrow', 'menu-blurb', 'map-note',
       ];
       for (const id of ids) this.el[id] = $(id);
       this.el.healthBlock = this.el['health-value'].closest('.stat-block');
@@ -41,7 +42,9 @@
       });
       this.segmented = {};
       document.querySelectorAll('.segmented[data-setting]').forEach((seg) => {
-        this.segmented[seg.dataset.setting] = seg;
+        const key = seg.dataset.setting;
+        if (!this.segmented[key]) this.segmented[key] = [];
+        this.segmented[key].push(seg);
       });
     }
 
@@ -71,16 +74,18 @@
 
       // segmented controls
       Object.keys(this.segmented).forEach((key) => {
-        const seg = this.segmented[key];
-        seg.addEventListener('click', (e) => {
-          const btn = e.target.closest('button[data-value]');
-          if (!btn) return;
-          let val = btn.dataset.value;
-          if (key === 'bots' || key === 'fragLimit') val = parseInt(val, 10);
-          else if (key === 'showFps') val = val === 'true';
-          g.changeSetting(key, val);
-          this.syncSettings(g.settings);
-          g.sfxUi('uiClick');
+        this.segmented[key].forEach((seg) => {
+          seg.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-value]');
+            if (!btn || btn.disabled) return;
+            if (key === 'map' && g.state !== 'menu') return;
+            let val = btn.dataset.value;
+            if (key === 'bots' || key === 'fragLimit') val = parseInt(val, 10);
+            else if (key === 'showFps') val = val === 'true';
+            g.changeSetting(key, val);
+            this.syncSettings(g.settings);
+            g.sfxUi('uiClick');
+          });
         });
       });
 
@@ -107,10 +112,12 @@
       const seg = this.segmented;
       const mark = (key, value) => {
         if (!seg[key]) return;
-        seg[key].querySelectorAll('button').forEach((b) => {
-          const bv = b.dataset.value;
-          const match = typeof value === 'boolean' ? (bv === 'true') === value : bv === String(value);
-          b.classList.toggle('active', match);
+        seg[key].forEach((el) => {
+          el.querySelectorAll('button').forEach((b) => {
+            const bv = b.dataset.value;
+            const match = typeof value === 'boolean' ? (bv === 'true') === value : bv === String(value);
+            b.classList.toggle('active', match);
+          });
         });
       };
       mark('difficulty', s.difficulty);
@@ -118,6 +125,7 @@
       mark('fragLimit', s.fragLimit);
       mark('quality', s.quality);
       mark('showFps', !!s.showFps);
+      mark('map', s.map);
 
       const set = (input, out, value, format) => {
         input.value = value;
@@ -132,11 +140,34 @@
       if (this.el['score-fraglimit']) this.el['score-fraglimit'].textContent = s.fragLimit;
       this._cache.fpsOn = s.showFps;
       if (!s.showFps) this.el['fps-counter'].classList.add('hidden');
+      this.syncMap();
+    }
+
+    // Refresh map branding, selection and whether the map switch is available.
+    syncMap() {
+      const g = this.game, s = g.settings, el = this.el;
+      const def = RA.MAPS && RA.MAPS[s.map];
+      if (def) {
+        if (el['menu-eyebrow']) el['menu-eyebrow'].innerHTML = '<span class="eyebrow-line"></span> ' + def.eyebrow;
+        if (el['menu-blurb']) el['menu-blurb'].textContent = def.blurb;
+      }
+      const canSwitch = g.state === 'menu';
+      if (this.segmented.map) {
+        this.segmented.map.forEach((seg) => {
+          seg.classList.toggle('is-locked', !canSwitch);
+          seg.querySelectorAll('button').forEach((b) => {
+            b.disabled = !canSwitch;
+            b.classList.toggle('active', b.dataset.value === s.map);
+          });
+        });
+      }
+      if (el['map-note']) el['map-note'].textContent = canSwitch ? 'Byts direkt – sparas automatiskt' : 'Kan bara bytas i huvudmenyn';
     }
 
     openModal(id) {
       this.el[id].classList.remove('hidden');
       this._openModal = id;
+      if (id === 'settings-modal') this.syncMap();
     }
 
     closeModal(id) {
@@ -168,6 +199,7 @@
       this.closeAllModals();
       this.setHud(false);
       this.setZoom(false);
+      this.syncMap();
     }
 
     showHud(on) {

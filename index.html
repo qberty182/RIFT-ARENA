@@ -142,10 +142,10 @@
       <div class="menu-shade"></div>
       <div class="menu-wrap">
         <header class="menu-head">
-          <div class="eyebrow"><span class="eyebrow-line"></span> SECTOR 09 // FREE FOR ALL</div>
+          <div class="eyebrow" id="menu-eyebrow"><span class="eyebrow-line"></span> SECTOR 09 // FREE FOR ALL</div>
           <h1 class="logo"><span class="logo-rift">RIFT</span><span class="logo-arena">ARENA</span></h1>
           <p class="tagline">SNABBT. RÅTT. OFÖRLÅTLIGT.</p>
-          <p class="menu-blurb">Klassisk arena-dödsmatch i tre dimensioner. Sex vapen, jump pads, rocket jumps och sju gladiatorer som bara vill se dig falla.</p>
+          <p class="menu-blurb" id="menu-blurb">Klassisk arena-dödsmatch i tre dimensioner. Sex vapen, jump pads, rocket jumps och sju gladiatorer som bara vill se dig falla.</p>
         </header>
 
         <div class="menu-grid">
@@ -158,6 +158,13 @@
 
           <section class="match-setup">
             <div class="setup-title"><span>MATCHUPPRÄTTNING</span><i></i></div>
+            <div class="setup-row">
+              <div class="setup-label">KARTA</div>
+              <div class="segmented segmented-wide" id="seg-map" data-setting="map">
+                <button data-value="rift" class="active">RIFT ARENA</button>
+                <button data-value="jungle">DJUNGTEMPEL</button>
+              </div>
+            </div>
             <div class="setup-row">
               <div class="setup-label">SVÅRIGHETSGRAD</div>
               <div class="segmented" id="seg-difficulty" data-setting="difficulty">
@@ -259,6 +266,12 @@
           <div class="setting-control"><input type="range" id="set-volume" min="0" max="100" step="1"><output id="out-volume">70%</output></div>
         </div>
         <div class="setting-row">
+          <div class="setting-label"><span>KARTA</span><small id="map-note">Byts direkt – sparas automatiskt</small></div>
+          <div class="setting-control"><div class="segmented segmented-wide" id="seg-map-settings" data-setting="map">
+            <button data-value="rift">RIFT ARENA</button><button data-value="jungle">DJUNGTEMPEL</button>
+          </div></div>
+        </div>
+        <div class="setting-row">
           <div class="setting-label"><span>GRAFIK</span><small>Hög kvalitet ger skuggor och skarpare bild</small></div>
           <div class="setting-control"><div class="segmented" id="seg-quality" data-setting="quality">
             <button data-value="high">HÖG</button><button data-value="performance">PRESTANDA</button>
@@ -306,6 +319,7 @@
               <li><b>Jump pads:</b> De glödande plattorna skickar dig upp till övervåningen – där väntar tunga vapen och ammunition.</li>
               <li><b>Rustning</b> absorberar 65 % av skadan. Kombinera Mega Health på mittplattformen med tung rustning i hörnen.</li>
               <li><b>Railgun</b> genomborrar flera fiender och gör mest skada per skott. Höger mus ger ett precist sikte.</li>
+              <li><b>Två kartor:</b> Välj mellan Rift Arena och Djungeltemplet i menyn. I djungeln leder stentrapporna upp till tempelbroarna och runplattorna slungar dig upp på terrasserna.</li>
               <li><b>Blixtgevräret</b> är dödligt under 17 meter men använder samma celler som plasmageväret.</li>
               <li>Plockföremål återuppstår efter en stund. Håll koll på ljuspelarna – och på ljudet av en laddad raket.</li>
             </ul>
@@ -331,6 +345,7 @@
   <script src="js/audio.js"></script>
   <script src="js/visuals.js"></script>
   <script src="js/world.js"></script>
+  <script src="js/jungle.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/entities.js"></script>
   <script src="js/ui.js"></script>

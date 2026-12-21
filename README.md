@@ -2,7 +2,7 @@
 
 Ett snabbt, svenskt arena-dödsmatchskott i webbläsaren – byggt med Three.js och ren HTML, CSS och JavaScript. Inga verktyg, ingen server och inga externa beroenden krävs: öppna bara `index.html` och spela.
 
-Sex distinkta vapen, jump pads, rocket jumps, fem till sju botar med navigationsnät och A*-vägval, plockföremål som återuppstår, resultattavla och inställningar. All grafik genereras procedurellt direkt i webbläsaren och kostnadsfria, realistiska CC0-ljudinspelningar (OpenGameArt och Kenney) driver vapen, explosioner, pickups och UI.
+Två spelbara kartor – Rift Arena och Djungeltemplet – med sex distinkta vapen, jump pads, rocket jumps, fem till sju botar med navigationsnät och A*-vägval, plockföremål som återuppstår, resultattavla och inställningar. All grafik genereras procedurellt direkt i webbläsaren och kostnadsfria, realistiska CC0-ljudinspelningar (OpenGameArt och Kenney) driver vapen, explosioner, pickups och UI.
 
 ---
 
@@ -57,12 +57,27 @@ Vapenplock ger både vapnet och ammunition (hagelbössa 8, raketgevär 4, railgu
 
 ---
 
-## Arenan och plockföremål
+## Kartorna och plockföremål
+
+Välj karta under **KARTA** i huvudmenyn eller i inställningarna. Kartan kan bara bytas i huvudmenyn – valet sparas i `localStorage` och byter arena direkt.
+
+### Rift Arena
 
 Arenan är 56 × 56 meter med en öppen mitt, en upphöjd mittplattform, korgar och rampförsedda gångbanor på 4,4 meters höjd. Fyra jump pads skjuter dig upp till gångbanorna där de tyngre vapnen och ammunitionen finns:
 
 - **Norr / Söder** → Railgun, hagelbössa, raketer, celler, sköld och Mega Health.
 - **Öster / Väster** → Plasmagevär, blixtgevär, ammunition och tunga rustningar.
+
+### Djungeltemplet
+
+En övervuxen tempelruin djupt inne i djungeln. I mitten står en trappstegsformad tempelpyramid med fem nivåer och en glödande helgedom på toppen. Längs norra och södra väggen löper två terrasser på 4,4 meters höjd, och i öster och väster finns två tempelbroar på samma höjd. Fyra runplattor (jump pads) slungar dig upp på terrasserna och broarna, och två stentrappor ger en gångväg upp:
+
+- **Tempeltoppen** → Mega Health.
+- **Terrasser (norr / söder)** → Raketgevär, railgun, ammunition och medkit.
+- **Tempelbroar (öst / väst)** → Plasmagevär, blixtgevär, slugs och celler.
+- **Marknivå** → Hagelbössor, raketer, celler, sköldar, tunga rustningar och medkit bland ruiner, totempålar och djungelväxter.
+
+### Föremål
 
 | Föremål | Effekt | Återuppstår efter |
 | --- | --- | --- |
@@ -103,6 +118,7 @@ Inställningarna sparas automatiskt i webbläsarens `localStorage` under nyckeln
 - **Volym** (0–100 %)
 - **Grafik:** Hög (skuggor, skarpare bild, pixel ratio upp till 2) eller Prestanda (inga skuggor, pixel ratio 1)
 - **FPS-räknare:** På/Av
+- **Karta:** Rift Arena eller Djungeltemplet (kan bara ändras i huvudmenyn).
 - **Antal botar, frag-gräns och svårighetsgrad** väljs i huvudmenyn.
 
 ---
@@ -122,7 +138,8 @@ js/audio.js           Web Audio-motor: ljudprover med rumsreverb, syntetisk rese
 sounds/               Originalen (44 .ogg-filer) + CREDITS.md med CC0-licenserna
 js/visuals.js         Procedurella texturer, vapenmodeller, botmodeller, plockföremål
 js/world.js           Arenans geometri, kollisioner, fysik, jump pads, plock, fågel-/himladekor
-js/nav.js             Navigationsnät och A*-vägval för botarna
+js/jungle.js          Djungeltemplet: texturer, tempel, terrasser, broar, vegetation, ljus, jump pads, plock, spawn och navigationsnät
+js/nav.js             Gemensam navigationsbyggare och A*-vägval för botarna (båda kartorna)
 js/entities.js        Botarnas AI, rörelse, vapenval, skott och namnskyltar
 js/ui.js              HUD-uppdatering, meny­händelser, resultattavla, feeds och modaler
 js/game.js            Spelloop, spelarfysik, strid, projektiler, partiklar, matchflöde, kamera
@@ -132,7 +149,7 @@ js/main.js            Uppstart: väntar in typsnitt, skapar spelet och startar r
 - **Grafik:** Three.js med ACES-tonemappning, sRGB, PCF-mjuka skuggor (hög kvalitet), dimma, partikel- och ljuseffekter. Samtliga texturer, modeller, himmel, planet, holo-ringar och skyltar ritas procedurellt med Canvas och geometri.
 - **Ljud:** Vapen, explosioner, träffar, fotsteg, pickups, fram- och återuppståndelse samt UI använder 44 gratis CC0-ljud från OpenGameArt och Kenney: riktiga gevärsskott (The Free Firearm Sound Library), kanonskott och explosioner (Battle at Sea m.fl.), metalliska fotsteg, omladdnings- och mekanikljud, metallträffar, elgnistor samt mänskliga stön och skrik. De tre energivapnen behåller en sci-fi-karaktär genom extra Kenney-lager ovanpå inspelningarna: plasmageväret blandar riktig zap med laserSmall, railgunen lägger laserLarge över gevärsskottet och blixtgeväret blandar gnistor med digitala zap- och forceField-ljud. Övriga vapen och världsljud är renodlat realistiska inspelningar; flera av dem lagras och blandas lager på lager (t.ex. raket=kannon+raketmotor+start, explosion=kanonträff+mekanisk explosion+fjärrskräll). Proven ligger både som filer i `sounds/` och inbäddade i `js/sfx-data.js`, så de fungerar via `file://` utan nätverk. Web Audio spelar upp dem med RMS-normalisering, peak-tak, panorering, distansdämpning, tonhöjdsvariation och en lätt procedurisk rumsreverb för världsljud; om ett prov inte kan avkodas finns den tidigare syntesen kvar som reserv, och hjärtslag, nedräkning och musikaliska sting är fortfarande syntetiserade. Licenser och källor finns i `sounds/CREDITS.md` (CC0 1.0, ingen attribuering krävs).
 - **Fysik:** Egen rörelsekod med stegupptagning (0,56 m), mjuk kameraövergång vid trappsteg, kollisioner mot axis-aligned boxar, luftkontroll, rocket-jump-impulser och jump pads med bana. Ingen fallskada.
-- **Botarna:** Väger samman avstånd, synfält, vapenmatchning och målval, följer A*-vägar över arenans 325 noder (mark, plattform, trappor, gångbanor och jump pads), duckar i strid, förutser målrörelse och använder sina vapens olika egenskaper.
+- **Botarna:** Väger samman avstånd, synfält, vapenmatchning och målval, följer A*-vägar över kartans navigationsnät (325 noder i Rift Arena, 276 noder i Djungeltemplet – mark, plattformar, trappor, terrasser, tempelnivåer och jump pads), duckar i strid, förutser målrörelse och använder sina vapens olika egenskaper.
 - **Felsökning:** Spelet exponerar `window.RIFT` i konsolen (t.ex. `RIFT.state`, `RIFT.player`, `RIFT.bots`).
 
 ---

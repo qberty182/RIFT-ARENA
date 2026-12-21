@@ -1,9 +1,205 @@
-/* RIFT ARENA – navigation graph built from the arena geometry */
+/* RIFT ARENA - navigation graph built from the arena geometry */
 (function () {
   'use strict';
   const RA = (window.RA = window.RA || {});
   const WY = RA.WALKWAY_Y;
   const PY = RA.PLATFORM_Y;
+
+  // Shared navigation finalizer: auto-connects nearby nodes on the same level,
+  // builds the A* helpers and runs a reachability sanity check.
+  // cfg: { nodes, adj, indexByKey, extra, startNode }
+  RA.finalizeNavigation = function (arena, cfg) {
+    const nodes = cfg.nodes;
+    const adj = cfg.adj;
+    const indexByKey = cfg.indexByKey || new Map();
+    const n = nodes.length;
+    const addEdge = (a, b, type, directed) => {
+      if (a === b || a === undefined || b === undefined || a < 0 || b < 0 || a >= n || b >= n) return;
+      if (adj[a].some((e) => e.to === b)) return;
+      const A = nodes[a], B = nodes[b];
+      const dist = Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z);
+      const cost = type === 'pad' ? dist * 0.55 : dist;
+      adj[a].push({ to: b, type: type || 'walk', cost });
+      nodes[a].edges.push(b);
+      if (!directed) {
+        adj[b].push({ to: a, type: type || 'walk', cost });
+        nodes[b].edges.push(a);
+      }
+    };
+
+    // ---------------------------------------------------------- auto-connect nearby nodes on the same level
+    const walkable = (a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1e-3) return true;
+      const steps = Math.max(4, Math.ceil(dist / 0.42));
+      const y = a.y;
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        const x = a.x + dx * t, z = a.z + dz * t;
+        if (arena.collidesAt(x, y + 0.09, z, 0.27, 1.54)) return false;
+        const fh = arena.floorHeightAt(x, z, y + 0.6, 0.04);
+        if (fh < y - 0.6) return false;
+      }
+      return true;
+    };
+    let autoEdges = 0;
+    // Avoid creating auto-links that skim across a jump pad on the ground (unless a pad node is an endpoint),
+    // so bots only get launched when they actually path to the pad.
+    const passesPad = (a, b) => {
+      if (Math.abs(a.y) > 0.5 || !arena.pads || !arena.pads.length) return false;
+      if (a.type === 'pad' || b.type === 'pad') return false;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz;
+      if (l2 < 1e-6) return false;
+      for (let k = 0; k < arena.pads.length; k++) {
+        const p = arena.pads[k];
+        let t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        const qx = a.x + dx * t, qz = a.z + dz * t;
+        if (Math.hypot(qx - p.x, qz - p.z) < 1.12) return true;
+      }
+      return false;
+    };
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        if (Math.abs(a.y - b.y) > 0.06) continue;
+        const dx = a.x - b.x, dz = a.z - b.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 0.36 || d2 > 36.0) continue;
+        // avoid duplicate checking if already connected by an explicit edge
+        if (adj[i].some((e) => e.to === j)) continue;
+        if (passesPad(a, b)) continue;
+        if (walkable(a, b)) {
+          addEdge(i, j, 'walk');
+          autoEdges++;
+        }
+      }
+    }
+
+    // ---------------------------------------------------------- nearest node + A*
+    const nearestNode = (x, y, z, opts) => {
+      const o = opts || {};
+      let best = -1, bestScore = Infinity;
+      const yw = o.yWeight === undefined ? 8 : o.yWeight;
+      const maxDy = o.maxDy === undefined ? 99 : o.maxDy;
+      for (let i = 0; i < n; i++) {
+        const nd = nodes[i];
+        const dy = Math.abs(nd.y - y);
+        if (dy > maxDy) continue;
+        if (o.filter && !o.filter(nd)) continue;
+        const score = Math.hypot(nd.x - x, nd.z - z) + dy * yw;
+        if (score < bestScore) { bestScore = score; best = i; }
+      }
+      return best;
+    };
+    const nearestNodeToItem = (item) => nearestNode(item.pos.x, item.pos.y, item.pos.z);
+
+    const findPath = (start, goal) => {
+      if (start < 0 || goal < 0) return [];
+      if (start === goal) return [start];
+      const gScore = new Float32Array(n).fill(Infinity);
+      const fScore = new Float32Array(n).fill(Infinity);
+      const came = new Int32Array(n).fill(-1);
+      const closed = new Uint8Array(n);
+      gScore[start] = 0;
+      const h = (id) => {
+        const a = nodes[id], b = nodes[goal];
+        return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 0.5;
+      };
+      fScore[start] = h(start);
+      const heap = [{ id: start, f: fScore[start] }];
+      const push = (id, f) => {
+        heap.push({ id, f });
+        let i = heap.length - 1;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (heap[p].f <= heap[i].f) break;
+          const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp; i = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0];
+        const last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let i = 0;
+          for (;;) {
+            const l = i * 2 + 1, r = l + 1;
+            let m = i;
+            if (l < heap.length && heap[l].f < heap[m].f) m = l;
+            if (r < heap.length && heap[r].f < heap[m].f) m = r;
+            if (m === i) break;
+            const tmp = heap[m]; heap[m] = heap[i]; heap[i] = tmp; i = m;
+          }
+        }
+        return top;
+      };
+      while (heap.length) {
+        const cur = pop().id;
+        if (closed[cur]) continue;
+        if (cur === goal) {
+          const path = [cur];
+          let c = cur;
+          while (came[c] !== -1) { c = came[c]; path.push(c); }
+          path.reverse();
+          return path;
+        }
+        closed[cur] = 1;
+        const edges = adj[cur];
+        for (let k = 0; k < edges.length; k++) {
+          const e = edges[k];
+          if (closed[e.to]) continue;
+          const tentative = gScore[cur] + e.cost;
+          if (tentative < gScore[e.to]) {
+            came[e.to] = cur;
+            gScore[e.to] = tentative;
+            fScore[e.to] = tentative + h(e.to);
+            push(e.to, fScore[e.to]);
+          }
+        }
+      }
+      return [];
+    };
+
+    const nav = Object.assign({
+      nodes, adj, nearestNode, nearestNodeToItem, findPath, indexByKey, walkable,
+      stats: { nodes: n, edges: adj.reduce((s, a) => s + a.length, 0), autoEdges },
+      nodePos: (id) => {
+        const nd = nodes[id];
+        return { x: nd.x, y: nd.y, z: nd.z };
+      },
+    }, cfg.extra || {});
+    arena.nav = nav;
+
+    // keep spawn points linked to their nearest nav node
+    for (const sp of arena.spawnPoints) sp.node = nearestNode(sp.x, sp.y, sp.z);
+    // console-only sanity check that every node can be reached from a ground node
+    try {
+      const seen = new Uint8Array(n);
+      let start = cfg.startNode !== undefined ? cfg.startNode : nearestNode(0, 0, -18);
+      if (start < 0) {
+        for (let i = 0; i < n; i++) {
+          if (nodes[i].type === 'ground' || nodes[i].type === 'platform' || nodes[i].type === 'pad') { start = i; break; }
+        }
+      }
+      if (start < 0 && n) start = 0;
+      const q = n ? [start] : []; if (n) seen[start] = 1; let count = 0;
+      while (q.length) {
+        const c = q.pop(); count++;
+        for (const e of adj[c]) if (!seen[e.to]) { seen[e.to] = 1; q.push(e.to); }
+      }
+      const unreachable = [];
+      for (let i = 0; i < n; i++) if (!seen[i]) unreachable.push(nodes[i].type + '@' + nodes[i].x.toFixed(1) + ',' + nodes[i].y.toFixed(1) + ',' + nodes[i].z.toFixed(1));
+      nav.stats.reachable = count;
+      nav.stats.unreachable = unreachable;
+      if (unreachable.length) console.warn('[RIFT] unreachable nav nodes:', unreachable);
+    } catch (e) { console.warn('nav check failed', e); }
+    console.info('[RIFT] navigation (' + (arena.mapId || 'rift') + '):', nav.stats.nodes, 'nodes,', nav.stats.edges, 'directed edges,', nav.stats.reachable, 'reachable');
+    return nav;
+  };
 
   RA.buildNavigation = function (arena) {
     const nodes = [];
@@ -103,7 +299,7 @@
     addNode(-8.9, wy, 25.6, 'wattach', 'wa:S');
 
     // ---------------------------------------------------------- 5. tower stairs to walkways
-    const RISE = WY / 12, DEPTH = 0.62, HALF = 2.2;
+    const RISE = WY / 12, DEPTH = 0.62;
     const tspecs = [
       { name: 'W', axis: 'z', dir: 1, cross: -21.0, start: -16.2, land: [-20.7, -8.95] },
       { name: 'E', axis: 'z', dir: -1, cross: 21.0, start: 16.2, land: [20.7, 8.95] },
@@ -112,7 +308,6 @@
     ];
     const towerMeta = {};
     for (const sp of tspecs) {
-      const inside = sp.axis === 'z' ? sp.cross : sp.cross; // center of stair width
       let footX, footZ;
       if (sp.axis === 'z') { footX = sp.cross; footZ = sp.start - sp.dir * 1.3; }
       else { footZ = sp.cross; footX = sp.start - sp.dir * 1.3; }
@@ -149,153 +344,6 @@
       padNodes[pd.name] = padId;
     }
 
-    // ---------------------------------------------------------- 7. auto-connect nearby nodes on the same level
-    const walkable = (a, b) => {
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 1e-3) return true;
-      const steps = Math.max(4, Math.ceil(dist / 0.42));
-      const y = a.y;
-      for (let s = 1; s < steps; s++) {
-        const t = s / steps;
-        const x = a.x + dx * t, z = a.z + dz * t;
-        if (arena.collidesAt(x, y + 0.09, z, 0.27, 1.54)) return false;
-        const fh = arena.floorHeightAt(x, z, y + 0.6, 0.04);
-        if (fh < y - 0.6) return false;
-      }
-      return true;
-    };
-    let autoEdges = 0;
-    const n = nodes.length;
-    for (let i = 0; i < n; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < n; j++) {
-        const b = nodes[j];
-        if (Math.abs(a.y - b.y) > 0.06) continue;
-        const dx = a.x - b.x, dz = a.z - b.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 0.36 || d2 > 36.0) continue;
-        // avoid duplicate checking if already connected by an explicit edge
-        if (adj[i].some((e) => e.to === j)) continue;
-        if (walkable(a, b)) {
-          addEdge(i, j, 'walk');
-          autoEdges++;
-        }
-      }
-    }
-
-    // ---------------------------------------------------------- 8. nearest node + A*
-    const nearestNode = (x, y, z, opts) => {
-      const o = opts || {};
-      let best = -1, bestScore = Infinity;
-      const yw = o.yWeight === undefined ? 8 : o.yWeight;
-      const maxDy = o.maxDy === undefined ? 99 : o.maxDy;
-      for (let i = 0; i < n; i++) {
-        const nd = nodes[i];
-        const dy = Math.abs(nd.y - y);
-        if (dy > maxDy) continue;
-        if (o.filter && !o.filter(nd)) continue;
-        const score = Math.hypot(nd.x - x, nd.z - z) + dy * yw;
-        if (score < bestScore) { bestScore = score; best = i; }
-      }
-      return best;
-    };
-    const nearestNodeToItem = (item) => nearestNode(item.pos.x, item.pos.y, item.pos.z);
-
-    const findPath = (start, goal) => {
-      if (start < 0 || goal < 0) return [];
-      if (start === goal) return [start];
-      const gScore = new Float32Array(n).fill(Infinity);
-      const fScore = new Float32Array(n).fill(Infinity);
-      const came = new Int32Array(n).fill(-1);
-      const closed = new Uint8Array(n);
-      gScore[start] = 0;
-      const h = (id) => {
-        const a = nodes[id], b = nodes[goal];
-        return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 0.5;
-      };
-      fScore[start] = h(start);
-      const heap = [{ id: start, f: fScore[start] }];
-      const push = (id, f) => {
-        heap.push({ id, f });
-        let i = heap.length - 1;
-        while (i > 0) {
-          const p = (i - 1) >> 1;
-          if (heap[p].f <= heap[i].f) break;
-          const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp; i = p;
-        }
-      };
-      const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length) {
-          heap[0] = last;
-          let i = 0;
-          for (;;) {
-            const l = i * 2 + 1, r = l + 1;
-            let m = i;
-            if (l < heap.length && heap[l].f < heap[m].f) m = l;
-            if (r < heap.length && heap[r].f < heap[m].f) m = r;
-            if (m === i) break;
-            const tmp = heap[m]; heap[m] = heap[i]; heap[i] = tmp; i = m;
-          }
-        }
-        return top;
-      };
-      while (heap.length) {
-        const cur = pop().id;
-        if (closed[cur]) continue;
-        if (cur === goal) {
-          const path = [cur];
-          let c = cur;
-          while (came[c] !== -1) { c = came[c]; path.push(c); }
-          path.reverse();
-          return path;
-        }
-        closed[cur] = 1;
-        const edges = adj[cur];
-        for (let k = 0; k < edges.length; k++) {
-          const e = edges[k];
-          if (closed[e.to]) continue;
-          const tentative = gScore[cur] + e.cost;
-          if (tentative < gScore[e.to]) {
-            came[e.to] = cur;
-            gScore[e.to] = tentative;
-            fScore[e.to] = tentative + h(e.to);
-            push(e.to, fScore[e.to]);
-          }
-        }
-      }
-      return [];
-    };
-
-    const nav = {
-      nodes, adj, nearestNode, nearestNodeToItem, findPath, indexByKey, towerMeta, padNodes, walkable,
-      stats: { nodes: n, edges: adj.reduce((s, a) => s + a.length, 0), autoEdges },
-      nodePos: (id) => {
-        const nd = nodes[id];
-        return { x: nd.x, y: nd.y, z: nd.z };
-      },
-    };
-    arena.nav = nav;
-
-    // keep spawn points linked to their nearest nav node
-    for (const sp of arena.spawnPoints) sp.node = nearestNode(sp.x, sp.y, sp.z);
-    // console-only sanity check that every node can be reached from a ground node
-    try {
-      const seen = new Uint8Array(n);
-      const start = nearestNode(0, 0, -18);
-      const q = [start]; seen[start] = 1; let count = 0;
-      while (q.length) {
-        const c = q.pop(); count++;
-        for (const e of adj[c]) if (!seen[e.to]) { seen[e.to] = 1; q.push(e.to); }
-      }
-      const unreachable = [];
-      for (let i = 0; i < n; i++) if (!seen[i]) unreachable.push(nodes[i].type + '@' + nodes[i].x.toFixed(1) + ',' + nodes[i].y.toFixed(1) + ',' + nodes[i].z.toFixed(1));
-      nav.stats.reachable = count;
-      nav.stats.unreachable = unreachable;
-      if (unreachable.length) console.warn('[RIFT] unreachable nav nodes:', unreachable);
-    } catch (e) { console.warn('nav check failed', e); }
-    console.info('[RIFT] navigation:', nav.stats.nodes, 'nodes,', nav.stats.edges, 'directed edges,', nav.stats.reachable, 'reachable');
+    RA.finalizeNavigation(arena, { nodes, adj, indexByKey, extra: { towerMeta, padNodes } });
   };
 })();

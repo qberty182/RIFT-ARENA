@@ -154,6 +154,19 @@
 
   RA.PLAYER_PROFILE = { name: 'DU', color: 0x25e6ff, css: '#25e6ff' };
 
+  RA.MAPS = {
+    rift: {
+      id: 'rift', name: 'Rift Arena', label: 'RIFT ARENA',
+      eyebrow: 'SECTOR 09 // FREE FOR ALL',
+      blurb: 'Klassisk arena-dödsmatch i tre dimensioner. Sex vapen, jump pads, rocket jumps och sju gladiatorer som bara vill se dig falla.',
+    },
+    jungle: {
+      id: 'jungle', name: 'Djungeltempel', label: 'DJUNGTEMPEL',
+      eyebrow: 'SECTOR 12 // TEMPELRUINER',
+      blurb: 'Övervuxna tempelruiner djupt inne i djungeln. Klättra upp på tempelpyramiden, ta stentrapporna upp till terrasserna och låt dig slungas av runplattorna upp på tempelbroarna bland trädkronorna.',
+    },
+  };
+
   RA.DEFAULT_SETTINGS = {
     sensitivity: 1.0,
     fov: 100,
@@ -163,12 +176,14 @@
     bots: 5,
     fragLimit: 20,
     showFps: false,
+    map: 'rift',
   };
 
   RA.MATCH_TIME = 600; // 10 minutes
   RA.ARENA_HALF = 28; // inner wall face
   RA.WALKWAY_Y = 4.4;
   RA.PLATFORM_Y = 1.8;
+  RA.JUNGLE_TEMPLE_Y = 2.7;
 
   RA.formatTime = function (seconds) {
     const s = Math.max(0, Math.ceil(seconds));

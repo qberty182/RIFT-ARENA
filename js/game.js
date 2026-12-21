@@ -260,8 +260,8 @@
       this.camera.rotation.order = 'YXZ';
       this.scene.add(this.camera);
 
-      this.arena = new RA.Arena(this.scene, renderer);
       RA.texAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      this.arena = new RA.Arena(this.scene, renderer, this.settings.map);
 
       this._buildWeapons();
       this._buildEffects();
@@ -336,6 +336,7 @@
           if (RA.DIFFICULTIES[o.difficulty]) s.difficulty = o.difficulty;
           if (typeof o.bots === 'number') s.bots = U.clamp(Math.round(o.bots), 3, 7);
           if (typeof o.fragLimit === 'number') s.fragLimit = U.clamp(Math.round(o.fragLimit), 5, 50);
+          if (RA.MAPS && RA.MAPS[o.map]) s.map = o.map;
           s.showFps = !!o.showFps;
         }
       } catch (e) { /* ignore corrupt storage */ }
@@ -347,10 +348,36 @@
     }
 
     changeSetting(key, value) {
+      if (key === 'map') {
+        // The map can only be changed from the main menu; it rebuilds the arena.
+        if (this.state !== 'menu' || !RA.MAPS || !RA.MAPS[value]) { if (this.ui) this.ui.syncSettings(this.settings); return; }
+        if (this.settings.map === value) return;
+        this.settings.map = value;
+        this._saveSettings();
+        this._switchMap(value);
+        this._applySettings(false);
+        return;
+      }
       if (this.settings[key] === value) return;
       this.settings[key] = value;
       this._saveSettings();
       this._applySettings(false);
+    }
+
+    _switchMap(mapId) {
+      this._clearTransient();
+      if (this.arena) this.arena.dispose();
+      this.arena = new RA.Arena(this.scene, this.renderer, mapId);
+      for (const b of this.bots) {
+        b.path = []; b.pathIndex = 0; b.goalNode = -1; b.goalItem = null; b.goalTimer = 0;
+        b.repathTimer = 0; b.goalHold = 0; b.goalType = 'roam'; b.padLock = 0; b.padCooldown = 0;
+        b.justLaunched = false; b.targetVisible = false; b.alive = false; b.model.visible = false;
+      }
+      const p = this.player;
+      p.vel.set(0, 0, 0); p.padLock = 0; p.padCooldown = 0; p.alive = false;
+      this.menuTime = 0;
+      this._applySettings(true);
+      if (this.ui) { this.ui.syncSettings(this.settings); this.ui.syncMap(); }
     }
 
     _applySettings(initial) {
@@ -360,7 +387,9 @@
       r.setPixelRatio(dpr);
       const shadows = s.quality === 'high';
       const sun = this.arena.sun;
-      if (sun.castShadow !== shadows) {
+      if (!sun) {
+        r.shadowMap.enabled = shadows;
+      } else if (sun.castShadow !== shadows) {
         sun.castShadow = shadows;
         r.shadowMap.enabled = shadows;
         if (!initial) {
@@ -597,6 +626,7 @@
       this.arena.resetItems();
       if (document.pointerLockElement) document.exitPointerLock();
       this.menuTime = 0;
+      if (this.ui && this.ui.syncMap) this.ui.syncMap();
     }
 
     _clearTransient() {
@@ -646,6 +676,9 @@
         if (!b) b = new RA.Bot(RA.BOT_PROFILES[i], i + 1, this);
         b.frags = 0; b.deaths = 0; b.shots = 0; b.hits = 0; b.alive = false;
         b.model.visible = false; b.beamActive = false; b.target = null; b.lastAttacker = null;
+        b.path = []; b.pathIndex = 0; b.goalNode = -1; b.goalItem = null; b.goalTimer = 0;
+        b.repathTimer = 0; b.goalHold = 0; b.goalType = 'roam'; b.padLock = 0; b.padCooldown = 0;
+        b.justLaunched = false; b.targetVisible = false;
         bots.push(b);
       }
       for (let i = n; i < old.length; i++) {
@@ -669,6 +702,7 @@
       this.ui.clearAnnounce();
       this.ui.announce('3', 'GÖR DIG REDO', 'count', 0.8);
       this.audio.play('tick', { vol: 0.8 });
+      this.ui.syncMap();
       this._requestLock();
       this.lastTime = performance.now();
     }
@@ -1221,15 +1255,16 @@
     updateMenuCamera(dt) {
       this.menuTime += dt;
       const t = this.menuTime;
-      const ang = t * 0.052 + 0.7;
-      const r = 20.5;
+      const mc = (this.arena && this.arena.menuCam) || { r: 20.5, y: 9.3, yAmp: 1.5, lookY: 3.2, lookAmp: 0.4, fov: 62, speed: 0.052 };
+      const ang = t * mc.speed + 0.7;
+      const r = mc.r;
       const cam = this.camera;
-      cam.position.set(Math.sin(ang) * r, 9.3 + Math.sin(t * 0.11) * 1.5, Math.cos(ang) * r);
+      cam.position.set(Math.sin(ang) * r, mc.y + Math.sin(t * 0.11) * mc.yAmp, Math.cos(ang) * r);
       cam.rotation.order = 'YXZ';
-      cam.lookAt(0, 3.2 + Math.sin(t * 0.09) * 0.4, 0);
-      if (Math.abs(cam.fov - 62) > 0.05) {
-        cam.fov = U.damp(cam.fov, 62, 4, dt);
-        if (Math.abs(cam.fov - 62) < 0.08) cam.fov = 62;
+      cam.lookAt(0, mc.lookY + Math.sin(t * 0.09) * mc.lookAmp, 0);
+      if (Math.abs(cam.fov - mc.fov) > 0.05) {
+        cam.fov = U.damp(cam.fov, mc.fov, 4, dt);
+        if (Math.abs(cam.fov - mc.fov) < 0.08) cam.fov = mc.fov;
         cam.updateProjectionMatrix();
       }
       this.arena.update(dt);
