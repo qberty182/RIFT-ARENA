@@ -22,7 +22,8 @@
     constructor(scene, renderer, mapId) {
       this.scene = scene;
       this.renderer = renderer;
-      this.mapId = mapId === 'jungle' && RA.JungleMap ? 'jungle' : 'rift';
+      this.mapId = mapId === 'jungle' && RA.JungleMap ? 'jungle'
+        : (mapId === 'cathedral' && RA.CathedralMap ? 'cathedral' : 'rift');
       this.tex = RA.getTextures();
       this.colliders = [];
       this.items = [];
@@ -38,6 +39,10 @@
       if (this.mapId === 'jungle') {
         RA.JungleMap.build(this);
         RA.JungleMap.buildNavigation(this);
+      } else if (this.mapId === 'cathedral' && RA.CathedralMap) {
+        scene.fog = null;
+        RA.CathedralMap.build(this);
+        RA.CathedralMap.buildNavigation(this);
       } else {
         scene.fog = null;
         this.buildSky();
@@ -65,7 +70,9 @@
       for (const it of (this.items || [])) { add(it.group); add(it.ped); add(it.pedRing); add(it.halo); }
       for (const f of (this.flames || [])) add(f.obj);
       for (const m of (this.mist || [])) add(m.sp);
-      return RA.Batch.batchStatic(this.root, { keep, cellSize: 16, label: this.mapId });
+      // The cathedral is a single large hall (62 m); 20 m cells keep its bake in ~a dozen
+      // spatial buckets per material instead of fragmenting the same walls over 16 cells.
+      return RA.Batch.batchStatic(this.root, { keep, cellSize: this.mapId === 'cathedral' ? 20 : 16, label: this.mapId });
     }
 
     dispose() {
@@ -1020,6 +1027,7 @@
       this.time += dt;
       const tt = this.time;
       if (this.mapId === 'jungle' && RA.JungleMap) RA.JungleMap.update(this, dt, tt);
+      if (this.mapId === 'cathedral' && RA.CathedralMap) RA.CathedralMap.update(this, dt, tt);
       if (this.sky && this.sky.material && this.sky.material.uniforms && this.sky.material.uniforms.uTime) {
         this.sky.material.uniforms.uTime.value = tt;
       }

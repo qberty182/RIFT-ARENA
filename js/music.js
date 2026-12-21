@@ -6,7 +6,8 @@
      jungle  "Boss Battle #2 [Symphonic Metal]" (opening + loop)     loop from RA.MUSIC_META.jungle.loopStart
      battle7 "Boss Battle #7 (Metal)"           (looped as a whole)  loop from RA.MUSIC_META.battle7.loopStart
      battle8 "Boss Battle #8 Metal"             (opening + loop)     loop from RA.MUSIC_META.battle8.loopStart
-   battle7 and battle8 are alternative battle tracks the player can pick in the settings.
+   battle7 and battle8 are alternative battle tracks the player can pick in the settings;
+   battle8 is also the automatic match track for Smältkatedralen (the cathedral map).
    The engine is created by AudioEngine.init() once the AudioContext exists (first user
    gesture), routes its own musicGain into audio.master (so the master volume and the
    master compressor still apply) and loops the current track. Switching tracks

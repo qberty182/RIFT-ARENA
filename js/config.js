@@ -238,6 +238,11 @@
       sector: 'SECTOR 12',
       blurb: 'Övervuxna tempelruiner djupt inne i djungeln. Klättra upp på tempelpyramiden, ta stentrapporna upp till terrasserna och låt dig slungas av runplattorna upp på tempelbroarna bland trädkronorna.',
     },
+    cathedral: {
+      id: 'cathedral', name: 'Smältkatedralen', label: 'SMÄLTKATEDRALEN',
+      sector: 'SECTOR 06 // DM-6',
+      blurb: 'En brinnande gotisk katedral över fyra lavafält. Ta mittkorset, slåss på broarna, ta läktarna med jump pads och undvik den glödande bassängen under fötterna.',
+    },
   };
 
   // ---------------------------------------------------------------- game modes
@@ -340,7 +345,7 @@
     bots: 5,
     fragLimit: 20,
     showFps: false,
-    map: 'rift',
+    map: 'cathedral',
     mode: 'dm',
     loadout: 'classic',
   };
@@ -350,6 +355,9 @@
   RA.WALKWAY_Y = 4.4;
   RA.PLATFORM_Y = 1.8;
   RA.JUNGLE_TEMPLE_Y = 2.7;
+  RA.CATHEDRAL_HUB_Y = 2.5;
+  RA.CATHEDRAL_GAL_Y = 4.8;
+  RA.CATHEDRAL_LAVA_Y = -1.16;
 
   // Domination zones per map: x/y/z is the floor point of the zone, r the capture radius.
   // (Rift: the central platform plus the two open ground pockets west/east.
@@ -364,6 +372,11 @@
       { id: 'A', name: 'TEMPELTOPPEN', x: 0, y: RA.JUNGLE_TEMPLE_Y, z: 0, r: 3.3 },
       { id: 'B', name: 'RUIN VÄST', x: -16, y: 0, z: 12, r: 4.2 },
       { id: 'C', name: 'RUIN ÖST', x: 16, y: 0, z: -12, r: 4.2 },
+    ],
+    cathedral: [
+      { id: 'A', name: 'MITTKORSET', x: 0, y: RA.CATHEDRAL_HUB_Y, z: 0, r: 4.0 },
+      { id: 'B', name: 'VÄSTERKAPELLET', x: -24.6, y: 0, z: 13.4, r: 4.0 },
+      { id: 'C', name: 'ÖSTERKAPELLET', x: 24.6, y: 0, z: 13.4, r: 4.0 },
     ],
   };
   RA.ZONE_VY = 1.35; // how far above/below the zone floor a player still counts

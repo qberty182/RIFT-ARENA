@@ -2,7 +2,7 @@
 
 Ett snabbt, svenskt arena-FPS i webbläsaren – byggt med Three.js och ren HTML, CSS och JavaScript. Inga verktyg, ingen server och inga externa beroenden krävs: öppna bara `index.html` och spela.
 
-Två spelbara kartor – Rift Arena och Djungeltemplet – med tre spellägen (Deathmatch, Lag-Deathmatch och Domination), fyra vapenlayouter, sex distinkta vapen, jump pads, rocket jumps, tre till sju botar med navigationsnät, A*-vägval och egna spelstilar, plockföremål som återuppstår, resultattavla, matchstatistik och inställningar. All grafik genereras procedurellt direkt i webbläsaren, kostnadsfria realistiska CC0-ljudinspelningar (OpenGameArt och Kenney) driver vapen, explosioner, pickups och UI, och ett metal-soundtrack med riktiga CC0-låtar av nene (OpenGameArt) spelar i menyer och matcher.
+Tre spelbara kartor – Rift Arena, Djungeltemplet och Smältkatedralen – med tre spellägen (Deathmatch, Lag-Deathmatch och Domination), fyra vapenlayouter, sex distinkta vapen, jump pads, rocket jumps, portaler, dödlig lava, tre till sju botar med navigationsnät, A*-vägval och egna spelstilar, plockföremål som återuppstår, resultattavla, matchstatistik och inställningar. All grafik genereras procedurellt direkt i webbläsaren, kostnadsfria realistiska CC0-ljudinspelningar (OpenGameArt och Kenney) driver vapen, explosioner, pickups och UI, och ett metal-soundtrack med riktiga CC0-låtar av nene (OpenGameArt) spelar i menyer och matcher.
 
 ---
 
@@ -60,7 +60,7 @@ Vapenplock ger både vapnet och ammunition (hagelbössa 8, raketgevär 4, railgu
 
 ## Kartorna och plockföremål
 
-Välj karta under **KARTA** i huvudmenyn eller i inställningarna. Kartan kan bara bytas i huvudmenyn – valet sparas i `localStorage` och byter arena direkt.
+Välj karta under **KARTA** i huvudmenyn eller i inställningarna. Kartan kan bara bytas i huvudmenyn – valet sparas i `localStorage` och byter arena direkt. Nya profiler börjar i Smältkatedralen; en redan sparad karta behålls tills du byter.
 
 ### Rift Arena
 
@@ -78,6 +78,31 @@ En övervuxen tempelruin djupt inne i djungeln. I mitten står en trappstegsform
 - **Tempelbroar (öst / väst)** → Plasmagevär, blixtgevär, slugs och celler.
 - **Marknivå** → Hagelbössor, raketer, celler, sköldar, tunga rustningar och medkit bland ruiner, totempålar och djungelväxter.
 
+### Smältkatedralen
+
+En brinnande gotisk katedral över fyra lavafält. Ett upphöjt mittkors på 2,5 meter (med mittplattform och fyra broarmar) svävar över bassängen; runt den löper ett ambulatorium på marknivå, och längs norra och södra väggen två arkadbalkonger (läktare) på 4,8 meter. Taket är öppet mot en röd askhimmel med gotiska spiror, och en jättelik kopparkittel över den nordvästra lavan häller en glödande ström ned i bassängen. Kartans ritning finns som [översiktskarta](maps/smaltkatedralen-karta.png); fler bilder finns i [spelbilden](maps/smaltkatedralen-spelbild.png) och [vyn från södra bron](maps/smaltkatedralen-sydbron.png).
+
+![Översikt över Smältkatedralen](maps/smaltkatedralen-oversikt.png)
+
+![Vy från södra bron mot norra koret](maps/smaltkatedralen-sydbron.png)
+
+- **Mittkorset (2,5 m)** → Mega Health på mittplattformen under det svävande blå rift-sigillet. Fyra bålpannor i hörnen och gotiska balustrader längs broarna.
+- **Norra läktaren** → Plasmagevär, celler och utsikt över norra rosettfönstret och koret. Nås med jump pad från norra ambulatoriet eller via trapporna vid läktarens ändar.
+- **Södra läktaren** → Tung rustning, slugs och medkit, med orgeln och det violetta rosettfönstret bakom. Nås med jump pad från södra ambulatoriet eller via trapporna.
+- **Västra stortrappan** → röd matta med guldkanter upp till mittkorsets västra arm. Raketgeväret står norr om trappan; blixtgeväret står i sydvästra hörnet.
+- **Östra spiraltrappan** → bronsornamenterad trappa upp till mittkorsets östra arm. Railgun står norr om trappan; järnrör, smältugn och strålkastare pryder östra väggen.
+- **Marknivå** → Två hagelbössor (norra och södra ambulatoriet), sköldar, medkit, ammunition, bänkar, helgonstatyer, ljusstakar och en gotisk port i väster.
+- **Fyra jump pads** → Två i norr och två i söder skjuter dig upp på läktarnas landningssigill (1,15 s lång båge över balustraden).
+- **Två portaler** → Den virvlande portalen i nordvästra hörnet (vid raketgeväret) slungar dig till sydöstra hörnet (vid Mega Health-kapellet) och tillbaka. Portalen har 1,4 s cooldown och botarna använder den inte avsiktligt – men en explosion kan knuffa in dem.
+
+> **Akta lavan!** Faller du eller slås ner i bassängen dör du direkt när kroppen sjunker under kanten – dödsorsaken visas som **SMÄLTAN / LAVA** och kostar ett frag. Samma gäller botarna. Balustraderna skyddar normalt, men rocket jumps och tunga explosioner kan ta dig över dem. Det finns ingen fallskada på de vanliga golven.
+
+### Kartöversikt
+
+[![Kartritning över Smältkatedralen](maps/smaltkatedralen-karta.png)](maps/smaltkatedralen-karta.png)
+
+Ritningen ([PNG](maps/smaltkatedralen-karta.png), [SVG](maps/smaltkatedralen-karta.svg)) visar hela layouten i plan: mittkorset, de fyra lavafälten, läktarna, trapporna, alla jump pads, portaler, vapenaltare och plockföremål. Den är ritad i samma tekniska stil som referensens arena-design schematic och speglar exakt samma koordinater som den spelbara kartan.
+
 ### Föremål
 
 | Föremål | Effekt | Återuppstår efter |
@@ -89,7 +114,7 @@ En övervuxen tempelruin djupt inne i djungeln. I mitten står en trappstegsform
 | Ammunition | Fyller på hagel, raketer, slugs eller celler | 16–18 s |
 | Vapen | Ger vapnet + ammunition | 16–20 s |
 
-Rustning absorberar 65 % av inkommande skada. Inga fallskador finns. Efter återuppståndelse har du 1,6 sekunders skyddat läge (botarna 1,0 sekund) – skölden syns som ett blått skimmer och du kan inte skadas av fiender, men rocket jumps skadar dig själv som vanligt.
+Rustning absorberar 65 % av inkommande skada. Inga fallskador finns på vanliga golv; lavan i Smältkatedralen däremot dödar direkt. Efter återuppståndelse har du 1,6 sekunders skyddat läge (botarna 1,0 sekund) – skölden syns som ett blått skimmer och du kan inte skadas av fiender, men rocket jumps skadar dig själv som vanligt.
 
 ### Rocket jumps
 
@@ -126,6 +151,7 @@ Zonernas placering:
 
 - **Rift Arena:** A Mitten (mittplattformen), B Väster (västra planen), C Öster (östra planen).
 - **Djungeltemplet:** A Tempeltoppen (pyramidens topp), B Ruin väst, C Ruin öst.
+- **Smältkatedralen:** A Mittkorset (mittplattformen), B Västerkapellet (sydvästra planen), C Österkapellet (sydöstra planen).
 
 ### Vapenlayouter
 
@@ -164,10 +190,10 @@ Inställningarna sparas automatiskt i webbläsarens `localStorage` under nyckeln
 - **Synfält** (85°–120°, standard 100°)
 - **Volym** (0–100 %, totalvolym: effekter, explosioner, omgivning och musik)
 - **Metalmusik** (0–100 %, musikens egen nivå ovanpå totalvolymen; 0 % stänger av soundtracket)
-- **Musikval:** Automatiskt (meny → Fight for Better Future, Rift Arena → Boss Battle #9, Djungeltemplet → Boss Battle #2) eller en fast låt: Fight for Better Future, Boss Battle #9 [Metal], Boss Battle #2 [Symphonic Metal], Boss Battle #7 (Metal) eller Boss Battle #8 Metal. Valet sparas och kan ändras när som helst, även i pausmenyn.
+- **Musikval:** Automatiskt (meny → Fight for Better Future, Rift Arena → Boss Battle #9, Djungeltemplet → Boss Battle #2, Smältkatedralen → Boss Battle #8 Metal) eller en fast låt: Fight for Better Future, Boss Battle #9 [Metal], Boss Battle #2 [Symphonic Metal], Boss Battle #7 (Metal) eller Boss Battle #8 Metal. Valet sparas och kan ändras när som helst, även i pausmenyn.
 - **Grafik:** Hög (PCF-mjuka skuggor som uppdateras varannan bild, skarpare bild, pixel ratio upp till 2) eller Prestanda (inga skuggor, pixel ratio 1)
 - **FPS-räknare:** På/Av
-- **Karta:** Rift Arena eller Djungeltemplet (kan bara ändras i huvudmenyn).
+- **Karta:** Rift Arena, Djungeltemplet eller Smältkatedralen (kan bara ändras i huvudmenyn).
 - **Spelläge, vapenlayout, antal botar, målgräns och svårighetsgrad** väljs i huvudmenyn.
 
 ---
@@ -195,25 +221,29 @@ sounds/               Originalen (44 .ogg-filer), sounds/music/*.ogg (fem låtar
 js/visuals.js         Procedurella texturer, vapenmodeller, botmodeller, plockföremål
 js/world.js           Arenans geometri, kollisioner, fysik, jump pads, plock, fågel-/himladekor
 js/jungle.js          Djungeltemplet: texturer, tempel, terrasser, broar, vegetation, ljus, jump pads, plock, spawn och navigationsnät
-js/nav.js             Gemensam navigationsbyggare och A*-vägval för botarna (båda kartorna)
+js/cathedral.js       Smältkatedralen: gotiska valv, rosettfönster, lavashader, kittel, läktare, trappor, portaler, ljus, plock, spawn och navigationsnät
+js/nav.js             Gemensam navigationsbyggare och A*-vägval för botarna (alla tre kartorna)
 js/entities.js        Botarnas AI, rörelse, vapenval, skott och namnskyltar
 js/ui.js              HUD-uppdatering, meny­händelser, resultattavla, feeds och modaler
 js/game.js            Spelloop, spelarfysik, strid, projektiler, matchflöde, kamera
 js/main.js            Uppstart: väntar in typsnitt, skapar spelet och startar renderloopen
+maps/                 Kartritning (SVG + PNG), översiktsbilder och spelbild från Smältkatedralen
 ```
 
 - **Grafik:** Three.js med ACES-tonemappning, sRGB, PCF-mjuka skuggor (hög kvalitet), dimma, partikel- och ljuseffekter. Samtliga texturer, modeller, himmel, planet, holo-ringar och skyltar ritas procedurellt med Canvas och geometri.
 - **Ljud:** Vapen, explosioner, träffar, fotsteg, pickups, fram- och återuppståndelse samt UI använder 44 gratis CC0-ljud från OpenGameArt och Kenney: riktiga gevärsskott (The Free Firearm Sound Library), kanonskott och explosioner (Battle at Sea m.fl.), metalliska fotsteg, omladdnings- och mekanikljud, metallträffar, elgnistor samt mänskliga stön och skrik. De tre energivapnen behåller en sci-fi-karaktär genom extra Kenney-lager ovanpå inspelningarna: plasmageväret blandar riktig zap med laserSmall, railgunen lägger laserLarge över gevärsskottet och blixtgeväret blandar gnistor med digitala zap- och forceField-ljud. Övriga vapen och världsljud är renodlat realistiska inspelningar; flera av dem lagras och blandas lager på lager (t.ex. raket=kannon+raketmotor+start, explosion=kanonträff+mekanisk explosion+fjärrskräll). Proven ligger både som filer i `sounds/` och inbäddade i `js/sfx-data.js`, så de fungerar via `file://` utan nätverk. Web Audio spelar upp dem med RMS-normalisering, peak-tak, panorering, distansdämpning, tonhöjdsvariation och en lätt procedurisk rumsreverb för världsljud; om ett prov inte kan avkodas finns den tidigare syntesen kvar som reserv, och hjärtslag, nedräkning och musikaliska sting är fortfarande syntetiserade. Licenser och källor finns i `sounds/CREDITS.md` (CC0 1.0, ingen attribuering krävs).
-- **Metalmusik:** Fem riktiga, CC0-licensierade instrumentala metal-låtar av **nene** (OpenGameArt) – **"Fight for Better Future"** (Rock/Metal, meny), **"Boss Battle #9 [Metal]"** (Rift Arena), **"Boss Battle #2 [Symphonic Metal]"** (Djungeltemplet), **"Boss Battle #7 (Metal)"** och **"Boss Battle #8 Metal"** (två valfria stridslåtar). De är inbäddade som base64-Ogg i `js/music-data.js`; originalen och de färdiga Ogg-filerna finns även i `sounds/music/`, så allt fungerar via `file://` utan nätverk. `js/music.js` spelar dem i loop via Web Audio (för Rift, Djungeln och Boss Battle #8 spelas en intro en gång och sedan loop-sektionen, med loop-punkter i `RA.MUSIC_META`), korsfadar mellan spår när du byter mellan meny och match, duckar musiken i paus och följer reglaget **METALMUSIK** (0 % stänger av). **MUSIKVAL** i inställningarna väljer automatiskt efter karta/meny eller en fast låt ur listan; valet sparas i `localStorage`. Musiken startar vid första interaktionen i menyn (knapptryck eller hovring), av webbläsarens autouppspelningsregel. Låtarna är nivåjusterade (RMS −15 dBFS), loopade med en kort crossfade och omkodade till Ogg Vorbis; källor, licenser och ändringar står i `sounds/CREDITS.md`. CC0 kräver ingen attribuering, men nene crediteras gärna.
+- **Metalmusik:** Fem riktiga, CC0-licensierade instrumentala metal-låtar av **nene** (OpenGameArt) – **"Fight for Better Future"** (Rock/Metal, meny), **"Boss Battle #9 [Metal]"** (Rift Arena), **"Boss Battle #2 [Symphonic Metal]"** (Djungeltemplet), **"Boss Battle #7 (Metal)"** och **"Boss Battle #8 Metal"** (valfri stridslåt; används automatiskt i Smältkatedralen). De är inbäddade som base64-Ogg i `js/music-data.js`; originalen och de färdiga Ogg-filerna finns även i `sounds/music/`, så allt fungerar via `file://` utan nätverk. `js/music.js` spelar dem i loop via Web Audio (för Rift, Djungeln och Boss Battle #8 spelas en intro en gång och sedan loop-sektionen, med loop-punkter i `RA.MUSIC_META`), korsfadar mellan spår när du byter mellan meny och match, duckar musiken i paus och följer reglaget **METALMUSIK** (0 % stänger av). **MUSIKVAL** i inställningarna väljer automatiskt efter karta/meny eller en fast låt ur listan; valet sparas i `localStorage`. Musiken startar vid första interaktionen i menyn (knapptryck eller hovring), av webbläsarens autouppspelningsregel. Låtarna är nivåjusterade (RMS −15 dBFS), loopade med en kort crossfade och omkodade till Ogg Vorbis; källor, licenser och ändringar står i `sounds/CREDITS.md`. CC0 kräver ingen attribuering, men nene crediteras gärna.
 - **Kill streaks & announcer:** `RA.STREAKS`, `RA.MULTIKILLS` och `RA.MULTIKILL_WINDOW` i `js/config.js`; spellogiken sitter i `handleKill`/`updateMatch` i `js/game.js`. Röster i `js/announcer-data.js` (tio rader, lokalt syntetiserade med Windows SAPI och sedan DSP-bearbetade till en demonisk röst: dubblerad nedpitchad stämma, oktav under, tanh-mättnad, 41 Hz morr, formant-EQ, mörk hall och sub-bas) spelas av `js/announcer.js` via `audio.sayAnnouncer(...)`; den visuella annonsen och skärmblixten hanteras av `js/ui.js`.
 - **Dödssplatter:** `Gore` i `js/effects.js` äger `BloodParticles` (760 normalblandade, mörkröda droppar med trasiga kanter och våt glans), `BloodDecals` (96 splatter på golv/väggar, tre procedurella texturer, 18 s livstid) och `GoreChunks` (56 återbrukbara kroppsdelar: 1 torso, 1 huvud, 4 lemmar och 8 kött-/rustningsbitar per död). `_deathBurst` i `js/game.js` skickar iväg 14 delar per botdöd i riktningen från skytten, med kraft beroende på vapen (raket mest, hagel/rail näst mest); delarna faller, studsar och blöder. `_splatSurfaces` placerar blodpölar och droppstråk via raycasts mot golv och väggar. Spelarens död behåller den gamla ljusbursten eftersom dödkameran sitter inuti kroppen.
 - **Mer effekter:** tomhylsor (egen `Shells`-pool i `js/effects.js`) som tumlar, faller och studsar från maskingevär/hagelbössa; mynningsrök; dammpuffar och ljusblomma vid hopp/landning; blå gnistor vid rustningsträffar; gyllene streak-burst + skärmskak + skärmblixt (vanliga frags ger ren splatter; streak- och multi-kill-utrop får den gyllene effekten); hastighetslinjer och FOV-kick vid rocket jumps/jump pads/hög fart; lättare zoom-overlay med vapenspecifik optik för alla vapen utom railgunens fulla sikte. Allt ritas med befintliga partikel-/flash-/tracer-pooler plus nya DOM-lager (`#kill-flash`, `#speed-lines`) i `css/style.css`.
 - **Vapenzoom:** varje vapen har `zoomFov` i `RA.WEAPONS` (mg 62, shotgun 72, rocket 68, rail 38, plasma 58, lightning 64); håll in höger musknapp för att zooma, musens känslighet skalas med samma förhållande och vapenmodellen döljs under siktet. `RA.WEAPONS.rail.zoomFov` (38) ger 2,6× vid standard-FOV 100.
 - **Fysik:** Egen rörelsekod med stegupptagning (0,56 m), mjuk kameraövergång vid trappsteg, kollisioner mot axis-aligned boxar, luftkontroll, rocket-jump-impulser och jump pads med bana. Ingen fallskada.
-- **Botarna:** Varje bot har en egen personlighet (roll, vapenpreferenser och beteendevikter i `js/config.js`). De uppfattar bara mål inom synfältet med fri sikt, hör skott och fotsteg från rörliga mål inom halva hörselradien, minns senast uppfattade position en kort stund och får en reaktionsfördröjning vid varje nytt mål. De väger samman avstånd, vapenmatchning och målval, följer A*-vägar över kartans navigationsnät (325 noder i Rift Arena, 276 noder i Djungeltemplet – mark, plattformar, trappor, terrasser, tempelnivåer och jump pads), duckar i strid, bryter av för att hämta hälsa, förutser målrörelse och använder sina vapens olika egenskaper. De ser och jagar inte genom väggar.
+- **Botarna:** Varje bot har en egen personlighet (roll, vapenpreferenser och beteendevikter i `js/config.js`). De uppfattar bara mål inom synfältet med fri sikt, hör skott och fotsteg från rörliga mål inom halva hörselradien, minns senast uppfattade position en kort stund och får en reaktionsfördröjning vid varje nytt mål. De väger samman avstånd, vapenmatchning och målval, följer A*-vägar över kartans navigationsnät (325 noder i Rift Arena, 276 i Djungeltemplet och 353 i Smältkatedralen – mark, mittkors, broar, trappor, läktare och jump pads), duckar i strid, bryter av för att hämta hälsa, förutser målrörelse och använder sina vapens olika egenskaper. De ser och jagar inte genom väggar.
 - **Spellägen & zoner:** `RA.MODES`, `RA.TEAMS` och `RA.ZONES` i `js/config.js`; lagtilldelning, lagfilter i strid, poäng och slutvillkor i `js/game.js`; Dominationzoner (ringar, skyltar, upptagning, kontest och poäng) byggs och uppdateras i `js/game.js`, medan botarnas zonmål väljs i `js/entities.js` (`_chooseZone`, `_inZone`). I Domination prioriterar botarna objektivet: de väljer zon efter läget (ta, behåll, försvara), gör bara kortare avstickare till rustning/vapen och fortsätter mot zonen även under skottväxling.
 - **Vapenlayouter:** `RA.LAYOUTS` i `js/config.js`; startvapen/ammunition, oändlig ammunition, skademultiplikatorer och filtrering av kartans plock i `js/game.js` och `js/world.js`.
-- **Grafikmotor och prestanda:** `js/gfx.js` äger `WebGLRenderer`, kvalitetspresets (`RA.Gfx.QUALITY`), pixel ratio, skuggschemat och F3-diagnostiken. `js/batch.js` bakar orörliga arenamesh i två steg: först per material, skuggflagga och 16 m-ruta, därefter slås enskilda rutor ihop per material utan ruta (`RA.Batch.batchStatic`). Varje rigid modell slås ihop per animerad grupp (`RA.Batch.batchRigid`): botarnas bäcken, ben, bål, huvud och vapenfäste behåller sina grupper, men varje del blir en draw call per material. Dynamiska meshes (plock, pads, skyltar, ringar, flammor, dimma, himmel/planet) listas i `Arena._bakeGraphics` keep-lista; djungelns växter är en `InstancedMesh` och lämnas automatiskt orörda. Rekvisitans material cachas i `js/visuals.js` (`std`), medan botarnas rustning får egna kopior (`stdUnique`) eftersom den blinkar vid träff. Hög kvalitet ritar skuggan varannan bild; i menyn uppdateras den bara när skuggan invalideras. Kartbyte frigör arenans texturer, material, instansbuffertar och skuggkartan; när botlistan krymper frigörs borttagna botars kroppar och namnskyltar. Mätt med fullt skugg- och huvudpass från fasta kameror: Rift Arena 741→314 (översikt) och 778→320 (marknivå); Djungeltemplet 1 176→540 respektive 1 127→520 draw calls. Scenen har 1 351→704 respektive 1 615→823 mesh. Tryck F3 för liveräkning; `RIFT.gfx.snapshot()` och `RIFT.arena.batchStats` finns i konsolen.
+- **Grafikmotor och prestanda:** `js/gfx.js` äger `WebGLRenderer`, kvalitetspresets (`RA.Gfx.QUALITY`), pixel ratio, skuggschemat och F3-diagnostiken. `js/batch.js` bakar orörliga arenamesh i två steg: först per material, skuggflagga och 16 m-ruta (20 m i den stora katedralsalen), därefter slås enskilda rutor ihop per material utan ruta (`RA.Batch.batchStatic`). Varje rigid modell slås ihop per animerad grupp (`RA.Batch.batchRigid`): botarnas bäcken, ben, bål, huvud och vapenfäste behåller sina grupper, men varje del blir en draw call per material. Dynamiska meshes (plock, pads, skyltar, ringar, flammor, dimma, himmel/planet) listas i `Arena._bakeGraphics` keep-lista; djungelns växter är en `InstancedMesh` och lämnas automatiskt orörda; katedralens lava, glödströmmar, sigill, kedjor och rök är shader- eller sprite-baserade och lämnas utanför bake. Rekvisitans material cachas i `js/visuals.js` (`std`), medan botarnas rustning får egna kopior (`stdUnique`) eftersom den blinkar vid träff. Hög kvalitet ritar skuggan varannan bild; i menyn uppdateras den bara när skuggan invalideras. Kartbyte frigör arenans texturer, material, instansbuffertar och skuggkartan; när botlistan krymper frigörs borttagna botars kroppar och namnskyltar. Mätt med fullt skugg- och huvudpass från fasta kameror: Rift Arena 741→314 (översikt) och 778→320 (marknivå); Djungeltemplet 1 176→540 respektive 1 127→520 draw calls; Smältkatedralen 4 659→662 mesh och ca 2,0 M→200 000 trianglar, 304 batchar och cirka 560–645 draw calls i full scen (varav 111 sprites). Scenen har 1 351→704 respektive 1 615→823 mesh för de äldre kartorna. Tryck F3 för liveräkning; `RIFT.gfx.snapshot()` och `RIFT.arena.batchStats` finns i konsolen.
+
+- **Smältkatedralen – teknik:** `js/cathedral.js` bygger hela salen procedurellt: 62 × 62 m golvring kring en 35 × 35 m lavabassäng, mittkors och broar på 2,5 m, läktare på 4,8 m, 72 trappstegsnoder, 4 jump pads, 2 portaler, 32 plock och 40 giltiga spawnpunkter. Lavan är en animerad GLSL-shader med rinnande skorpa och glödsprickor; glödströmmarna från kitteln och östflödet är egna shaders, medan rök, aska, kolbäddar, facklor och strålkastare ger ljus- och partikelrörelse. `arena.hazardAt(x,y,z)` dödar den som sjunker under bassängkanten (dödsorsak `lava`/”Smältan”), och `arena.teleporters` används av `Game._checkTeleporters`; botarnas A*-nät hoppar medvetet över portalerna, men de kan slås in i en och teleporteras. Kartans kollisionsboxar, navigationsnät och plockpositioner genereras från samma layoutobjekt (`RA.CathedralMap.layout`), vilket också ligger till grund för ritningen i `maps/`.
 - **Felsökning:** Spelet exponerar `window.RIFT` i konsolen (t.ex. `RIFT.state`, `RIFT.player`, `RIFT.bots`).
 
 ---

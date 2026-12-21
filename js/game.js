@@ -192,7 +192,9 @@
       if (choice !== 'auto' && RA.MUSIC_CHOICES && RA.MUSIC_CHOICES.some((c) => c.id === choice) &&
           RA.MUSIC_DATA && Object.prototype.hasOwnProperty.call(RA.MUSIC_DATA, choice)) return choice;
       if (this.state === 'menu') return 'menu';
-      return this.settings.map === 'jungle' ? 'jungle' : 'rift';
+      if (this.settings.map === 'jungle') return 'jungle';
+      if (this.settings.map === 'cathedral') return 'battle8';
+      return 'rift';
     }
 
     _syncMusic() {
@@ -1069,7 +1071,7 @@
         if (dx * dx + dz * dz < 1.3 * 1.3) {
           ent.vel.set(pad.vx, pad.vy, pad.vz);
           ent.onGround = false;
-          ent.padLock = 0.95; ent.padCooldown = 0.65;
+          ent.padLock = pad.lock || 0.95; ent.padCooldown = 0.65;
           if (ent.isBot) ent.onPadLaunch();
           pad.flash = 1;
           if (ent.isPlayer) {
@@ -1085,11 +1087,49 @@
       return false;
     }
 
+    // Rift portals: stepping through the swirling disc in Smältkatedralen sends the body to
+    // the linked portal's approach point. The short cooldown also covers the pad trigger.
+    _checkTeleporters(ent) {
+      const tps = this.arena.teleporters;
+      if (!tps || !tps.length || ent.padCooldown > 0 || !ent.alive) return false;
+      for (const tp of tps) {
+        const dx = ent.pos.x - tp.x, dz = ent.pos.z - tp.z;
+        if (dx * dx + dz * dz > tp.r * tp.r || Math.abs(ent.pos.y - tp.y) > 1.2) continue;
+        const dest = tps[tp.to];
+        if (!dest) continue;
+        const fromX = ent.pos.x, fromZ = ent.pos.z;
+        ent.pos.set(dest.ax, dest.y + 0.03, dest.az);
+        ent.vel.set(0, 0, 0);
+        ent.yaw = dest.ayaw;
+        if (ent.pitch !== undefined) ent.pitch = 0;
+        ent.onGround = true; ent.padCooldown = 1.4; ent.padLock = 0;
+        if (ent.isBot) { ent.path = []; ent.pathIndex = 0; ent.goalHold = 0; ent.repathTimer = 0; ent.targetVisible = false; ent.justLaunched = false; }
+        const col = tp.color || 0x4fe7ff;
+        this.flashes.spawn(new T.Vector3(fromX, 1.4, fromZ), col, 0.9, 3.6, 0.32, 0.7);
+        this.flashes.spawn(new T.Vector3(ent.pos.x, 1.3, ent.pos.z), col, 0.9, 3.8, 0.32, 0.8);
+        for (let i = 0; i < 9; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 1.4 + Math.random() * 3.2;
+          this.particles.spawn(ent.pos.x, ent.pos.y + 0.5 + Math.random() * 1.3, ent.pos.z,
+            Math.cos(a) * sp, 0.7 + Math.random() * 1.8, Math.sin(a) * sp,
+            { color: i % 2 ? col : 0xdff9ff, life: 0.32 + Math.random() * 0.3, size: 0.22, sizeEnd: 0.03, drag: 2.8, gravity: -1.2, alpha: 0.9 });
+        }
+        if (ent.isPlayer) {
+          this.addShake(0.14);
+          this.audio.play('pad', { vol: 0.62, rate: 1.38 });
+          this.viewFlash = Math.max(this.viewFlash || 0, 0.34);
+        } else {
+          this.sfxAt('pad', ent.pos, 0.5, 1.3);
+        }
+        return true;
+      }
+      return false;
+    }
+
     // ------------------------------------------------------------- player update
     // Dust puffs + a soft floor glow when the player jumps or lands hard.
     _landDust(p, k) {
       k = U.clamp(k, 0.1, 1.5);
-      const col = this.settings.map === 'jungle' ? 0xa9c6a4 : 0xb9cce6;
+      const col = this.settings.map === 'jungle' ? 0xa9c6a4 : (this.settings.map === 'cathedral' ? 0xffb478 : 0xb9cce6);
       const n = Math.round(5 + 8 * k);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, sp = (0.9 + Math.random() * 2.2) * (0.55 + k);
@@ -1338,11 +1378,24 @@
 
       // player
       this.updatePlayer(dt);
+      if (this.player.alive) this._checkTeleporters(this.player);
 
       // bots
       for (const b of this.bots) {
         if (b.alive && b.padLock <= 0) this.checkPads(b);
         b.update(dt, this);
+        if (b.alive) this._checkTeleporters(b);
+      }
+
+      // Environmental hazard: the lava pits in Smältkatedralen are lethal once the body
+      // drops below the rim. The death is treated as a self-kill with its own "Smältan" reason.
+      if (this.arena.hazardAt) {
+        if (this.player.alive && this.arena.hazardAt(this.player.pos.x, this.player.pos.y, this.player.pos.z)) {
+          this.handleKill(this.player, null, 'lava');
+        }
+        for (const b of this.bots) {
+          if (b.alive && this.arena.hazardAt(b.pos.x, b.pos.y, b.pos.z)) this.handleKill(b, null, 'lava');
+        }
       }
 
       // projectiles
@@ -1894,7 +1947,7 @@
     }
 
     handleKill(victim, attacker, weaponId) {
-      const wdef = RA.WEAPONS[weaponId] || { name: 'Arenan', short: '???' };
+      const wdef = RA.WEAPONS[weaponId] || (weaponId === 'lava' ? { name: 'Smältan', short: 'LAVA' } : { name: 'Arenan', short: '???' });
       const suicide = !attacker || attacker === victim;
       victim.alive = false;
       victim.deaths++;

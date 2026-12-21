@@ -178,6 +178,7 @@
               <div class="segmented segmented-wide" id="seg-map" data-setting="map" role="group" aria-label="Karta">
                 <button data-value="rift" class="active" aria-pressed="true">RIFT ARENA</button>
                 <button data-value="jungle" aria-pressed="false">DJUNGTEMPEL</button>
+                <button data-value="cathedral" aria-pressed="false">KATEDRALEN</button>
               </div>
             </div>
             <div class="setup-row">
@@ -302,6 +303,7 @@
           <div class="setting-label"><span>KARTA</span><small id="map-note">Byts direkt – sparas automatiskt</small></div>
           <div class="setting-control"><div class="segmented segmented-wide" id="seg-map-settings" data-setting="map" role="group" aria-label="Karta">
             <button data-value="rift" class="active" aria-pressed="true">RIFT ARENA</button><button data-value="jungle" aria-pressed="false">DJUNGTEMPEL</button>
+            <button data-value="cathedral" aria-pressed="false">KATEDRALEN</button>
           </div></div>
         </div>
         <div class="setting-row">
@@ -350,11 +352,12 @@
             <ul class="tips">
               <li><b>Rocket jump:</b> Sikta rakt ned och skjut med raketgeväret mitt i ett hopp – explosionen slungar dig uppåt, men skadar dig.</li>
               <li><b>Jump pads:</b> De glödande plattorna skickar dig upp till övervåningen – där väntar tunga vapen och ammunition.</li>
+              <li><b>Portaler &amp; lava:</b> I Smältkatedralen kopplar de virvlande portarna i nordväst och sydost ihop varandra. Lavan under broarna dödar direkt – håll dig innanför balustraderna och akta rocket jumps över kanten.</li>
               <li><b>Rustning</b> absorberar 65 % av skadan. Kombinera Mega Health på mittplattformen med tung rustning i hörnen.</li>
               <li><b>Railgun</b> genomborrar flera fiender och gör mest skada per skott. Höger mus ger ett precist sikte – och alla andra vapen har också zoom med höger mus.</li>
               <li><b>Kill streaks &amp; splatter:</b> Döda flera fiender i rad utan att dö – vid 3, 5, 7, 10 och 15 i rad hörs announcern med sin demoniska röst (Killing Spree, Rampage, Unstoppable, Godlike, Legendary). Snabba dubbel- och trippeldödningar får egna utrop. Varje död fiende sprängs i blod, rustningsdelar och lemmar; bloddroppar och splatter stannar kvar på golv och väggar. Gyllene burst och kraftigare skak är reserverade för streak- och multi-kill-utrop.</li>
               <li><b>Musikval:</b> I inställningarna väljer du soundtrack – automatiskt efter karta eller någon av de fem CC0-metal-låtarna.</li>
-              <li><b>Två kartor:</b> Välj mellan Rift Arena och Djungeltemplet i menyn. I djungeln leder stentrapporna upp till tempelbroarna och runplattorna slungar dig upp på terrasserna.</li>
+              <li><b>Tre kartor:</b> Välj mellan Rift Arena, Djungeltemplet och Smältkatedralen i menyn. I katedralen leder broarna över fyra lavafält till mittkorset, läktarna nås via trappor eller jump pads – och den som faller i lavan dör direkt.</li>
               <li><b>Blixtgevräret</b> är dödligt under 17 meter men använder samma celler som plasmageväret.</li>
               <li>Plockföremål återuppstår efter en stund. Håll koll på ljuspelarna – och på ljudet av en laddad raket.</li>
               <li><b>Sju gladiatorer, sju spelstilar:</b> Varje bot har en egen roll – RUSHER, TANK, PRICKSKYTT, FLANKARE, DUELLANT, BAKHÅLL eller HOPPARE. Rollen visas bredvid botens namn i resultattavlan (håll in TAB).</li>
@@ -393,6 +396,7 @@
   <script src="js/visuals.js"></script>
   <script src="js/world.js"></script>
   <script src="js/jungle.js"></script>
+  <script src="js/cathedral.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/entities.js"></script>
   <script src="js/ui.js"></script>
